@@ -2329,7 +2329,7 @@ const FDraw = struct {
     seen: bool = false, // drawn once already
 };
 /// `copy`: CopyRects of host pixels `s` (x1, y1, x2, y2) of target `src` over all of target `dst`;
-/// `depth`: its depth and stencil instead (setRenderTarget).
+/// `depth`: its depth instead (setRenderTarget).
 const FOp = union(enum) { draw: FDraw, clear: struct { c: Clear, tgt: Tgt }, copy: struct { src: u32, s: [4]i32, dst: u32, d: [2]i32, depth: bool = false } };
 const Frame = struct {
     ops: std.ArrayList(FOp) = .empty,
@@ -2775,8 +2775,11 @@ fn frameReplay(prev: ?*const Frame, cur: *Frame, from: usize, to: usize, t: f32)
             gl.glColorMask(1, 1, 1, 1);
             gl.glDepthMask(1);
             gl.glStencilMask(0xFF);
+            // Depth alone: ANGLE's D3D11 backend does a scaled depth + stencil blit on
+            // the CPU (staging copies, mapped: 6 ms a copy, every pass of a dash
+            // attack), depth alone with a shader (0.01 ms). See setRenderTarget.
             if (c.depth)
-                gl.glBlitFramebuffer(c.s[0], c.s[1], c.s[2], c.s[3], 0, 0, c.d[0], c.d[1], gl.GL_DEPTH_BUFFER_BIT | gl.GL_STENCIL_BUFFER_BIT, gl.GL_NEAREST)
+                gl.glBlitFramebuffer(c.s[0], c.s[1], c.s[2], c.s[3], 0, 0, c.d[0], c.d[1], gl.GL_DEPTH_BUFFER_BIT, gl.GL_NEAREST)
             else
                 gl.glBlitFramebuffer(c.s[0], c.s[1], c.s[2], c.s[3], 0, 0, c.d[0], c.d[1], gl.GL_COLOR_BUFFER_BIT, gl.GL_LINEAR);
         },
@@ -3320,8 +3323,13 @@ fn rtCreate(w: u32, h: u32) void {
 /// Passed the back buffer's Z surface (the dash's after-image pass draws
 /// Raikoh so), its depth starts as a copy of the back buffer's: the game never
 /// clears it, as on the Xbox it is the scene's, and the character failed every
-/// depth test against our own, never-cleared one.
-/// ponytail: the depth the target draws does not go back to the back buffer.
+/// depth test against our own, never-cleared one. Not its stencil: the game
+/// clears the back buffer's stencil just before and draws into the target with
+/// stencil func ALWAYS (m000), so what the target starts with is never read.
+/// ponytail: the depth and stencil the target draws do not go back to the back
+/// buffer. The stencil should: Raikoh writes 1 where he draws (REPLACE), and the
+/// after-image is then drawn on the back buffer through stencil EQUAL 1 and
+/// NOTEQUAL 1 (docs/NOTES.md, dash attacks).
 export fn sub_000F7CF0() void {
     const s = arg(0);
     const z = arg(1);
