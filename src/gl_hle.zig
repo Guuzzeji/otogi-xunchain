@@ -768,7 +768,6 @@ const Prog = struct {
     u_psc: gl.GLint = -1,
     u_psf: gl.GLint = -1,
     u_bump: gl.GLint = -1,
-    u_flow: gl.GLint = -1,
     // The uniform values last set, in uploadUniforms' order: ANGLE uploads a
     // program's whole constant buffer at the next draw after any glUniform call.
     shadow: ?*[1024]f32 = null,
@@ -891,11 +890,9 @@ fn genVs(k: *const Key, w: *std.Io.Writer) !void {
             \\  gl_Position = vec4(p.x, -p.y, 2.0 * p.z - p.w, p.w);
             \\  v_d0 = clamp(oD0, 0.0, 1.0); v_d1 = clamp(oD1, 0.0, 1.0); v_fog = nv_fog(oFog.x); v_fog = isnan(v_fog) ? 1.0 : clamp(v_fog, 0.0, 1.0); v_eyez = 0.0;
             \\  v_t0 = oT0; v_t1 = oT1; v_t2 = oT2; v_t3 = oT3;
+            \\}
             \\
         );
-        // The waterfall's layer mesh runs v 0 (top edge) down; genFs fades it in from there.
-        if (k.fog == 2) try w.writeAll(if (h.inputs & 8 != 0) "  v_eyez = v3.y;\n" else "  v_eyez = 1.0;\n");
-        try w.writeAll("}\n");
         return;
     }
     try w.writeAll("uniform mat4 u_wv, u_proj, u_texm[4];\nuniform vec4 u_rhw;\nin vec4 a_pos;\n");
@@ -951,7 +948,7 @@ fn genFs(k: *const Key, w: *std.Io.Writer) !void {
     const fl = if (k.flat != 0) "flat " else "";
     try w.writeAll(common);
     try w.print("{s}in vec4 v_d0;\n{s}in vec4 v_d1;\nin vec4 v_t0, v_t1, v_t2, v_t3;\nin float v_fog, v_eyez;\n", .{ fl, fl });
-    try w.writeAll("uniform vec4 u_tf, u_fog, u_fogcolor, u_tscale[4];\nuniform vec2 u_flow;\nuniform float u_aref;\n");
+    try w.writeAll("uniform vec4 u_tf, u_fog, u_fogcolor, u_tscale[4];\nuniform float u_aref;\n");
     for (0..4) |st| if (k.tex[st] != 0) try w.print("uniform {s} u_tex{d};\n", .{ if (k.tex[st] == 2) "samplerCube" else "sampler2D", st });
     if (k.ps != 0) {
         try w.writeAll("uniform vec4 u_psc[16], u_psf[2], u_bump[4];\nout vec4 o_color;\n" ++
@@ -1009,26 +1006,7 @@ fn genFs(k: *const Key, w: *std.Io.Writer) !void {
             \\
         else
             "  float f = v_fog;\n");
-        // ponytail: Tower of Water's waterfall (fog 2, see prepareDraw) is our own shader, tuned by
-        // eye against Xbox footage, not the game's maths (additive layers fogged to a light colour
-        // stack to flat white). v_eyez is the strip's v, 0 at its top edge, 1 at the bottom. Two
-        // layers of the ripple texture flow down (u_flow), stretched as falling water speeds up
-        // (a power of the drop); whole-number u scales keep the wrap round the tower seamless, and
-        // whole-number flow scales the wrap of u_flow. Pure white: solid at the top but for the
-        // texture's dark grain, thinning to fine soft streaks and mist lower down. The fade-in at
-        // the top edge is short, so a strip meets the solid white above it without a band.
-        try w.writeAll(if (k.fog == 2)
-            "  vec3 L = vec3(0.299, 0.587, 0.114);\n" ++
-            "  float fall = pow(max(v_eyez, 0.0), 0.7);\n" ++
-            "  vec2 uv1 = vec2(v_t0.x * 2.0, (fall - u_flow.x) * 3.0);\n" ++
-            "  vec2 uv2 = vec2(v_t0.x * 3.0 + 0.31, fall * 2.6 - u_flow.y * 3.0 + 0.47);\n" ++
-            "  float lum = 0.5 * (dot(texture(u_tex0, uv1).rgb, L) + dot(texture(u_tex0, uv2).rgb, L));\n" ++
-            "  float edge = smoothstep(0.0, 0.05, v_eyez) * (1.0 - smoothstep(0.5, 1.0, v_eyez));\n" ++
-            "  float st = smoothstep(0.05, 0.7, v_eyez);\n" ++
-            "  float a = smoothstep(mix(-0.3, 0.15, st), mix(0.45, 0.95, st), lum) * edge;\n" ++
-            "  cur = vec4(a);\n"
-        else
-            "  cur.rgb = mix(u_fogcolor.rgb, cur.rgb, clamp(f, 0.0, 1.0));\n");
+        try w.writeAll("  cur.rgb = mix(u_fogcolor.rgb, cur.rgb, clamp(f, 0.0, 1.0));\n");
     }
     return genAlphaTest(k, w);
 }
@@ -1293,7 +1271,7 @@ fn progBuild(p: *Prog, k: *const Key) !void {
         return error.Link;
     }
     p.prog = prog;
-    inline for (.{ "u_wv", "u_proj", "u_texm", "u_rhw", "u_fog", "u_fogcolor", "u_tf", "u_aref", "u_tscale", "u_c", "u_psc", "u_psf", "u_bump", "u_flow" }) |u|
+    inline for (.{ "u_wv", "u_proj", "u_texm", "u_rhw", "u_fog", "u_fogcolor", "u_tf", "u_aref", "u_tscale", "u_c", "u_psc", "u_psf", "u_bump" }) |u|
         @field(p, u) = gl.glGetUniformLocation(prog, u);
     gl.glUseProgram(prog);
     for (0..4) |i| gl.glUniform1i(gl.glGetUniformLocation(prog, (std.fmt.bufPrintSentinel(&name, "u_tex{d}", .{i}, 0) catch unreachable).ptr), @intCast(i));
@@ -1611,14 +1589,6 @@ fn uploadUniforms(p: *Prog) void {
     if (p.u_fogcolor >= 0) {
         const v = argbVec(rs(.fogcolor));
         if (uniNew(p, &v)) gl.glUniform4fv(p.u_fogcolor, 1, &v);
-    }
-    if (p.u_flow >= 0) {
-        // The waterfall's flow (genFs): game frames at 30 a second, 0.35 texture lengths a second,
-        // wrapped here in f64 so the phase never jumps (the game's own scroll wraps at 1). fr_t
-        // is the part of a game frame an in-between frame is at, so it flows on those too.
-        const t = (@as(f64, @floatFromInt(frame)) + fr_t) / 30.0 * 0.35;
-        const v = [2]f32{ @floatCast(@mod(t, 1.0)), @floatCast(@mod(t * 0.73, 1.0)) };
-        if (uniNew(p, &v)) gl.glUniform2fv(p.u_flow, 1, &v);
     }
     if (p.u_tf >= 0) {
         const v = argbVec(rs(.texturefactor));
@@ -2102,14 +2072,6 @@ fn prepareDraw() ?*Prog {
     const rs = d3d.rs;
     k.spec_add = @intFromBool(rs(.specularenable) != 0);
     k.fog = @intFromBool(rs(.fogenable) != 0);
-    // Fog 2: Tower of Water's waterfall, the stage's only fogged layer added on top (m007 is
-    // story stage 7). Its strips wind both ways, so culling dropped half of them (the shards);
-    // drawn from both sides as alpha-blended sheets (premultiplied, see genFs).
-    if (k.fog != 0 and rs(.alphablendenable) != 0 and rs(.destblend) == gl.GL_ONE and d.stage7) {
-        k.fog = 2;
-        gl.glDisable(gl.GL_CULL_FACE);
-        gl.glBlendFunc(gl.GL_ONE, gl.GL_ONE_MINUS_SRC_ALPHA);
-    }
     k.fog_table = @intFromBool(k.fog != 0 and rs(.fogtablemode) != 0 and k.vs == 0);
     k.alpha_test = @intFromBool(rs(.alphatestenable) != 0);
     k.alpha_func = if (k.alpha_test != 0) @truncate(rs(.alphafunc) -% 0x200) else 0;
@@ -2150,9 +2112,12 @@ fn draw(xprim: u32, n: u32, idx: ?[*]align(1) const u16, up: ?[*]const u8, up_st
     if (n == 0) return;
     const t0 = nowMs();
     defer stats.draw_ms += @floatCast(nowMs() - t0);
+    // The texture stage states set since the last draw: on the console this draw's
+    // lazy flush writes them, into the recording when there is one (see replay).
+    const dirty = if (d3d.state_snap == null) d3d.takeTssDirty() else 0;
     if (rec_cur) |ri| {
         if (up != null) return sayOnce("DrawVerticesUP inside a recorded pushbuffer skipped");
-        return recordDraw(ri, xprim, n, idx, base);
+        return recordDraw(ri, xprim, n, idx, base, dirty);
     }
     if (!ready()) return;
     frameDraw(xprim, n, idx, up, up_stride, base);
@@ -2358,7 +2323,6 @@ const FDraw = struct {
     vp: Viewport,
     tgt: Tgt,
     wide: bool, // 3D stretches across the wide back buffer (wideNow)
-    stage7: bool,
     key: u64,
     mesh: u64 = 0, // its mesh cache key, once drawGl() has worked it out
     joined: bool = false, // merged into the draw before it
@@ -2489,7 +2453,6 @@ fn frameDraw(xprim: u32, n: u32, idx: ?[*]align(1) const u16, up: ?[*]const u8, 
         .vp = vp,
         .tgt = .{ .rt = target_rt, .z = target_z },
         .wide = wideNow(),
-        .stage7 = mem32(0x13DAC08) == 7,
         .key = 0,
     };
     for (&d.tex, stage_tex) |*r, t| r.* = texRef(t);
@@ -2794,7 +2757,6 @@ fn setTarget(t: Tgt) void {
 fn frameReplay(prev: ?*const Frame, cur: *Frame, from: usize, to: usize, t: f32) void {
     const t0 = nowMs();
     fid = cur.id;
-    fr_t = t;
     logging = fr_final and drawlog_frame == frame + 1;
     const bytes = cur.bytes.items.ptr;
     var from0: [4]u32 = @splat(no_op);
@@ -2834,6 +2796,13 @@ fn frameReplay(prev: ?*const Frame, cur: *Frame, from: usize, to: usize, t: f32)
                     lerpInto(@as(*[160]f32, @ptrCast(&xf)), @as(*const [160]f32, @ptrCast(&pf.xfs.items[q.xf])), @as(*const [160]f32, @ptrCast(&cur.xfs.items[d.xf])), t);
                     // A sprite sheet's cell (the particle program's c159) is a step, not a slide.
                     if (d.vsi != 0 and programs.items[d.vsi - 1].hash == 0xA8A1DBCD) vsc[159] = cur.consts.items[d.vsc][159];
+                    // The water program adds c159..c162 to its four texture coordinates: scrolls
+                    // the game wraps at 1, so they go the short way round, not back across.
+                    if (d.vsi != 0 and programs.items[d.vsi - 1].hash == 0x3D4A4D8D) for (159..163) |c| for (0..2) |j| {
+                        const a = pf.consts.items[q.vsc][c][j];
+                        const step = cur.consts.items[d.vsc][c][j] - a;
+                        vsc[c][j] = a + (step - @round(step)) * t;
+                    };
                 }
             }
             fr_d = d;
@@ -2928,7 +2897,6 @@ fn waitServing(t: f64) void {
 
 /// Game frames shown (render thread).
 pub var frame: u32 = 0;
-var fr_t: f32 = 1; // how far into the game frame the replay being drawn is
 
 /// Frame whose draws are logged: RECOMP_GL_DRAWLOG=<frame>, or the frame after
 /// logs\drawlog appears (deleted at once; also takes a RECOMP_SHOT-style shot).
@@ -3659,15 +3627,17 @@ export fn sub_000F7080() void {
 // rewriting its per-object constants. Draws are replaced here, so the guest
 // pushbuffer holds no draws; record the calls on the host instead and replay
 // them. A replayed draw sees the state as recorded where the recording
-// changed it (against the state at BeginPushBuffer) or set it (a render state's
-// method in the guest pushbuffer, even to the value it had), the live state
-// elsewhere.
+// changed it (against the state at BeginPushBuffer) or set it, even to the
+// value it had (a render state's method in the guest pushbuffer; a deferred
+// texture stage state's dirty flag, which the recorded draw's lazy flush would
+// have written out), the live state elsewhere.
 
-const PbDraw = struct { prim: u32, n: u32, idx: ?[*]align(1) const u16, base: u32, tex: [4]u32, vs: u32, ps: u32, vb: [4]u32, stride: [4]u32, set: u128, state: [d3d.STATE_WORDS]u32 };
+const PbDraw = struct { prim: u32, n: u32, idx: ?[*]align(1) const u16, base: u32, tex: [4]u32, vs: u32, ps: u32, vb: [4]u32, stride: [4]u32, set: u128, dirty: u32, state: [d3d.STATE_WORDS]u32 };
 const PbOp = union(enum) { vsc: struct { reg: i32, n: u32, va: u32 }, draw: PbDraw };
 // put: how far the guest pushbuffer has been scanned; set: the render states
-// it has set so far (d3d.statesSet).
-const PbRec = struct { pb: u32, base: [d3d.STATE_WORDS]u32, ops: std.ArrayList(PbOp), put: u32 = 0, set: u128 = 0 };
+// it has set so far (d3d.statesSet); dirty: the texture stage flags its draws
+// have flushed so far (d3d.tssFlag).
+const PbRec = struct { pb: u32, base: [d3d.STATE_WORDS]u32, ops: std.ArrayList(PbOp), put: u32 = 0, set: u128 = 0, dirty: u32 = 0 };
 var pb_recs: std.ArrayList(PbRec) = .empty;
 var rec_cur: ?usize = null;
 
@@ -3678,7 +3648,7 @@ fn pbFind(pb: u32) ?usize {
 
 /// Indices go into the pushbuffer on the console, so the title may free its
 /// copy once recorded (and memory is reused): keep our own.
-fn recordDraw(ri: usize, xprim: u32, n: u32, idx: ?[*]align(1) const u16, base: u32) void {
+fn recordDraw(ri: usize, xprim: u32, n: u32, idx: ?[*]align(1) const u16, base: u32, dirty: u32) void {
     const own: ?[*]align(1) const u16 = if (idx) |ix| blk: {
         const c = alloc.alloc(u16, n) catch return;
         for (c, 0..) |*v, i| v.* = ix[i];
@@ -3688,8 +3658,9 @@ fn recordDraw(ri: usize, xprim: u32, n: u32, idx: ?[*]align(1) const u16, base: 
     const put = d3d.mem32(d3d.mem32(d3d.DEVICE_PTR));
     if (put > r.put) r.set |= d3d.statesSet(@as([*]align(1) const u32, @ptrCast(d3d.ptr(r.put)))[0 .. (put - r.put) / 4]);
     r.put = put;
+    r.dirty |= dirty;
     const op = r.ops.addOne(alloc) catch return;
-    op.* = .{ .draw = .{ .prim = xprim, .n = n, .idx = own, .base = base, .tex = stage_tex, .vs = vshader, .ps = pshader, .vb = stream_vb[0..4].*, .stride = stream_stride[0..4].*, .set = r.set, .state = undefined } };
+    op.* = .{ .draw = .{ .prim = xprim, .n = n, .idx = own, .base = base, .tex = stage_tex, .vs = vshader, .ps = pshader, .vb = stream_vb[0..4].*, .stride = stream_stride[0..4].*, .set = r.set, .dirty = r.dirty, .state = undefined } };
     d3d.stateBlock(&op.draw.state);
 }
 
@@ -3704,7 +3675,7 @@ fn replay(r: *const PbRec) void {
         .draw => |*d| {
             for (&eff, live, d.state, r.base, 0..) |*e, l, s, b, i| {
                 const bit = i -% (128 + d3d.simple_first);
-                e.* = if (s != b or (bit < 128 and d.set >> @intCast(bit) & 1 != 0)) s else l;
+                e.* = if (s != b or (bit < 128 and d.set >> @intCast(bit) & 1 != 0) or d.dirty & d3d.tssFlag(i) != 0) s else l;
             }
             // The pixel shader block (its constants) goes with the recorded shader.
             @memcpy(eff[128..][0..PsDef.texture_modes + 1], d.state[128..][0..PsDef.texture_modes + 1]);
@@ -3734,6 +3705,7 @@ export fn sub_000FA990() void {
     d3d.stateBlock(&pb_recs.items[i].base);
     pb_recs.items[i].put = d3d.mem32(d3d.mem32(d3d.DEVICE_PTR));
     pb_recs.items[i].set = 0;
+    pb_recs.items[i].dirty = 0;
     rec_cur = i;
 }
 

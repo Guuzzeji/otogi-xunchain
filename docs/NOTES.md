@@ -297,6 +297,38 @@
   repeats (the first tuning's 1x1 gave long cloth-like streaks), threshold -0.3..0.45 at the top (solid but for the
   darkest grain) to 0.15..0.95 at the bottom (mist). The first tuning's 15% fade-in, then solid white, showed as a
   bright band at each strip's top; 5% under the solid white of the strip above does not.
+- Stretched waterfalls in The Green Cave (m009) and Golem's Ravine (m018, the same cave upside down, red)
+  (issue #42): the replay leak again, through the deferred texture stage states. The falls are recorded map
+  meshes, program 3D4A4D8D (guest 1D93961), fixed-function, four stages: stages 0 to 2 the ripple texture
+  (256x256 A8R8G8B8, alpha all 255) on texture coordinates 0 to 2, stage 3 a white texture whose alpha is the
+  foam (0 at the left and right edges); each stage BLENDTEXTUREALPHA(texture, current), alpha SELECTARG2
+  (diffuse) then MODULATE with stage 3's; oTn = v(3+n) + c(63+n), four scrolls in v that the game wraps at 1;
+  address WRAP. The recorder sets these stage states inside the recording to the values they already had at
+  BeginPushBuffer (draw log: recorded address 1,1, base 1,1, live 3,3; recorded COLOROP 14, live 2 or 4), so
+  the replay took the live ones: CLAMP left by an earlier draw (v runs -0.8 to 0.55 plus the scroll, so one row
+  of the ripple texture smeared down each fall) and whatever COLOROP was live. On the console the recorded
+  draw's lazy flush writes every stage state whose dirty flag is set into the pushbuffer. D3D__DirtyFlags is
+  `0x104D28`: SetTextureStageStateNotInline (`0xF5D40`) and the title's inlined setters OR in 1 << stage for
+  ADDRESSU to ALPHAKILL, 0x800 (combiners) for COLOROP to RESULTARG, 0x400 for TEXTURETRANSFORMFLAGS (table
+  `0x173FD0`); later types write their methods at once. Our draws replace D3D's, so nothing cleared the
+  flags: `draw` now takes and clears those bits (`d3d.takeTssDirty`), a recording keeps the ones its draws
+  took (`PbDraw.dirty`), and the replay uses the recorded value of a stage state whose flag was set
+  (`d3d.tssFlag`). Checked against Xbox footage (youtube OR9hfZnZQc8, 0:53:51 and 0:56:15): same streaky white
+  falls; D3D11 and Vulkan; m018's opening shot.
+- The same leak elsewhere, counted by logging each stage state word the dirty rule changes (recorded equal
+  to the base, flag set, live different) while visiting stages: none in m000, m004, m008, m012; the water
+  program's COLOROP/ALPHAOP and arguments in m002, m003, m005, m006, m020 (recorded BLENDTEXTUREALPHA, MODULATE
+  or ADD per stage where the live state had MODULATE or DISABLE); address WRAP against a live CLAMP in m003,
+  also on the ground program 1D93501. Seen: m006's sea was a flat grey sheet and now has its waves; the other
+  views compared the same before and after. Issue #41's stretched textures in Palace of Gold (m004, v0.8) are
+  not this: m004 draws the same with and without the rule (opening scene and the first hall), and already
+  drew right on 0.13.
+- Tower of Water's own waterfall shader is gone: it was built on that leak. Its two notes above describe the
+  leaked state (MODULATE, CULLMODE on), not the material; the "shards" were the cull leak fixed for m009. With
+  the recorded stage states the game's own maths (SRCALPHA/ONE, fog colour FFBCC7D7, cull off) match the
+  footage of that longplay (0:44:34 to 0:44:44, 0:45:35): the sheets do stack to flat white panels close up,
+  textured streaks where one layer shows. In-between frames: the water program's c159 to c162 (xy) blend the
+  short way round the wrap (`frameReplay`), or the scroll would run backwards for one game frame at each wrap.
 - Forbidden Mansion (m001, story stage 1, "stage 2" to players) path flipping between grass and a hard-edged
   dirt square as the camera turned (issue #14): the ground is a grass base (pushbuffer drawing texture 34)
   with detail chunks and two dirt/grass overlay layers (textures 77, 80) on top, all vertex program
