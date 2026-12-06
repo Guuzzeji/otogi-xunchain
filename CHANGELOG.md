@@ -7,6 +7,12 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ## [Unreleased]
 
+### Fixed
+- Dash attacks (dash with light or heavy attack) no longer drop the frame rate with the Direct3D 11
+  graphics backend, the default (issue #41). OpenGL and Vulkan were not affected.
+- The debug menu (F1) no longer halves the frame rate while it is open, most of all with Direct3D 11
+  (issue #41). Its frame time graphs look the same.
+
 ## [0.13.0] - 2026-11-23
 
 ### Added

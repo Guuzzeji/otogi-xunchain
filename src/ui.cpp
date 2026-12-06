@@ -19,6 +19,43 @@ public:
     }
 };
 
+// Bar graphs (ui_bars): pixels kept here, uploaded in ui_frame.
+enum { graph_w = 256, graph_h = 64 };
+struct Graph { Rml::String id; int w = 0; GLuint tex = 0; bool dirty = false; uint32_t px[graph_w * graph_h]; };
+static Graph graphs[2];
+
+// The graph called `id`, taken with width w (1..graph_w) the first time; 0 only finds.
+static Graph* graph(const Rml::String& id, int w) {
+    for (Graph& g : graphs)
+        if (g.id == id) return &g;
+    for (Graph& g : graphs)
+        if (g.id.empty() && w > 0 && w <= graph_w) {
+            g.id = id, g.w = w;
+            return &g;
+        }
+    return nullptr;
+}
+
+// Texture sources "graph:<id>" are the bar graphs; anything else as RmlUi's GL3 renderer loads it.
+class Renderer : public RenderInterface_GL3 {
+public:
+    Rml::TextureHandle LoadTexture(Rml::Vector2i& dims, const Rml::String& source) override {
+        if (source.rfind("graph:", 0) != 0) return RenderInterface_GL3::LoadTexture(dims, source);
+        Graph* g = graph(source.substr(6), 0);
+        if (!g) return {};
+        glGenTextures(1, &g->tex);
+        glBindTexture(GL_TEXTURE_2D, g->tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, g->w, graph_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, g->px);
+        g->dirty = false;
+        dims = {g->w, graph_h};
+        return (Rml::TextureHandle)g->tex;
+    }
+};
+
 static SDL_Window* window;
 static RenderInterface_GL3* renderer;
 static Rml::Context* ctx[2];
@@ -54,7 +91,7 @@ static Listeners listeners;
 
 extern "C" bool ui_init(SDL_Window* w) {
     window = w;
-    renderer = new RenderInterface_GL3(); // compiles its shaders: the GL context must be current
+    renderer = new Renderer(); // compiles its shaders: the GL context must be current
     if (!*renderer) return false;
     Rml::SetSystemInterface(new System(w));
     Rml::SetFileInterface(&files);
@@ -138,18 +175,20 @@ extern "C" void ui_focus_first(int i) {
     focusFirst(i);
 }
 
-// A bar graph in element `id`: n bars (made the first time), bar k is
-// v[(at + k) % n] / max of its height.
+// A bar graph `id`: n bars (at most graph_w), bar k is v[(at + k) % n] / max of
+// its height, drawn into a texture its element shows (`decorator:
+// image(graph:<id>)`; Renderer::LoadTexture). It used to be an element a bar:
+// 240 re-laid out and re-meshed every frame, each mesh new GL buffers, which
+// ANGLE's D3D11 backend makes and first draws at about 30 us apiece: 10 ms a
+// frame with the debug menu open, half the shown frame rate.
 extern "C" void ui_bars(const char* id, const float* v, int n, int at, float max) {
-    Rml::Element* el = byId(id);
-    if (!el) return;
-    while (el->GetNumChildren() < n) {
-        Rml::Element* bar = el->AppendChild(el->GetOwnerDocument()->CreateElement("div"));
-        bar->SetProperty(Rml::PropertyId::Width, Rml::Property(100.f / n, Rml::Unit::PERCENT));
-        bar->SetProperty(Rml::PropertyId::Left, Rml::Property(100.f * (el->GetNumChildren() - 1) / n, Rml::Unit::PERCENT));
+    Graph* g = graph(id, n);
+    if (!g) return;
+    for (int k = 0; k < g->w; k++) {
+        int h = int(Rml::Math::Clamp(v[(at + k) % n] / max, 0.f, 1.f) * graph_h + 0.5f);
+        for (int y = 0; y < graph_h; y++) g->px[y * g->w + k] = y >= graph_h - h ? 0xFF2FA52Fu : 0; // RGBA #2fa52f, row 0 the top
     }
-    for (int k = 0; k < n; k++)
-        el->GetChild(k)->SetProperty(Rml::PropertyId::Height, Rml::Property(Rml::Math::Clamp(v[(at + k) % n] / max, 0.f, 1.f) * 100.f, Rml::Unit::PERCENT));
+    g->dirty = true;
 }
 
 // One frame of the contexts whose document is shown, over the window (w x h
@@ -188,6 +227,12 @@ extern "C" void ui_frame(int w, int h, float ratio0, float ratio1, int corner, f
     glGetIntegerv(GL_UNPACK_ALIGNMENT, &unpack);
     glBindSampler(0, 0); // the game's would override the UI's filtering
     glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    for (Graph& g : graphs)
+        if (g.tex && g.dirty) {
+            glBindTexture(GL_TEXTURE_2D, g.tex);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, g.w, graph_h, GL_RGBA, GL_UNSIGNED_BYTE, g.px);
+            g.dirty = false;
+        }
     renderer->SetViewport(vw, vh, x, y);
     renderer->BeginFrame();
     for (int i = 1; i >= 0; i--) // the settings page over the debug menu

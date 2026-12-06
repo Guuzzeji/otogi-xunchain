@@ -279,6 +279,20 @@
   from a copy of the back buffer's (a `copy` op with `depth`: scaled blit, the whole wide view when 3D is
   widened). The depth he draws there does not go back to the back buffer. He shows as a faint dark ghost, as the
   game's alpha (about 0.8 on the body) and the fade give; not compared with Xbox footage.
+- Dash attacks dropping frames on D3D11 (issue #41; fine on gl): that depth copy was a scaled depth + stencil
+  `glBlitFramebuffer`, which ANGLE's D3D11 backend does on the CPU (staging copies, mapped and converted: 6 ms
+  each on the dev PC, once per shown pass, so 143 shown fell to 114 in m000); depth alone is a shader blit
+  (0.01 ms). The stencil was not needed: draw log of a dash frame in m000 (stencil state added to the
+  `[DRAW]` line for the run): shadow volumes on the back buffer (INCR/DECR), the shadow quad (NOTEQUAL 0),
+  a stencil-only clear, then SetRenderTarget to the after-image target and Raikoh into it with stencil
+  ALWAYS ref 1 REPLACE, mask F. So the target's starting stencil is the cleared 0 and nothing tests it.
+- Still wrong there: back on the back buffer, the after-image is drawn twice through the stencil, EQUAL 1 and
+  NOTEQUAL 1 (two FVF quads), i.e. masked by where Raikoh just drew. On the Xbox those 1s are in the shared Z
+  surface; ours stay in the target's own buffer, so the back buffer reads 0: the EQUAL pass draws nothing and
+  the NOTEQUAL pass draws everywhere. Likely why he is a faint ghost. Fixing it means the target and the back
+  buffer sharing one depth-stencil buffer, i.e. the target at the back buffer's host size (853x480 times scale
+  when widened) with the back buffer's viewport and edge rules; or replaying his draws into the back buffer's
+  stencil with colour writes off. Not done; compare with Xbox footage first.
 - Tower of Water (m007) waterfall: vertex program 0x1D93961 with fixed-function stage 0 (ripple texture x diffuse),
   added (SRCALPHA, ONE) as stacked strip layers, vertex fog: c158 = (-4e-6, 1), fog colour FFBCC7D7 (`0x18170`, table
   `0x20A3D8`); D3D's fog setup (`0xFC220`) for FOGTABLEMODE NONE is LINEAR (1, 1), and the final combiner
@@ -458,10 +472,17 @@
   over the game, dragged by its title bar (`<handle move_target="#document">`). `RECOMP_DEBUG_MENU=1` opens it at
   boot. Its position is not kept (ImGui kept it in `debug_menu.ini`; that file is no longer read).
 - Render tab: renderer, settings, game/shown fps, guest work time per frame (from the end of one Swap to the start of the
-  next) and the part in draw() as bar graphs (120 frames, 0 to 50 ms; `ui_bars` sets the bars' heights) and a count
+  next) and the part in draw() as bar graphs (120 frames, 0 to 50 ms; `ui_bars` draws them into a 120x64 texture each,
+  shown through `decorator: image(graph:<id>)`, which ui.cpp's `Renderer::LoadTexture` serves) and a count
   of frames over 33.3 ms, CPU and RAM, "Profile 3 s" (`logs\sample`), last frame's draws/clears/CopyRects/texture
   uploads (`gl_hle.last`), frustum tests by call site (fold-out), host cache sizes, pause and frame step (Swap shows
   the held frame until resumed), and the metrics overlay level (saved to settings.ini as the page does).
+- Cost (issue #41, "F1 drops frames"): the graphs were 240 `div`s whose heights changed every game frame. RmlUi
+  re-laid them out and re-meshed them (about 250 meshes a shown frame), and each mesh is a new VAO and two new
+  buffers; ANGLE's D3D11 backend charges about 15 us to make one and 17 us to draw it the first time. The open
+  menu cost 10.3 ms of the render thread a shown frame on D3D11 (1.3 on gl), and m000 showed 60 frames a
+  second instead of 143 (dev PC, 1440p, 144 Hz). As textures: 0.9 ms, 140 shown. Measured by timing
+  `debug_menu.draw` and a counting subclass of the GL3 renderer.
 - Memory tab: hex view and u32 write at a guest VA (address and value in hex).
 - Cheats tab (`src/cheats.zig`; addresses from the lifted code, all static): story stage `0x13DAC08`, all-stages flag
   `0x13DAC04`, stage order `0x1B98A0`, stage records `0x1D2C88` (0x3C each, +0x18 bit 0 cleared), exit request
