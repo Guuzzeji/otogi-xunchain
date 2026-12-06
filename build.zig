@@ -14,8 +14,11 @@ pub fn build(b: *std.Build) void {
     };
 
     // Windows: x86_64-windows-gnu. Linux: the host, so the system's SDL3, EGL
-    // and GL ES headers and libraries are found.
-    const target = b.standardTargetOptions(.{ .default_target = if (b.graph.host.result.os.tag == .windows) .{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .gnu } else .{} });
+    // and GL ES headers and libraries are found. The CPU is the baseline on both
+    // (Windows: implied by naming the arch), never the building machine's: a
+    // launcher built on an AVX-512 CI runner died of SIGILL on the Steam Deck.
+    // -Dcpu=native tunes a build for the machine it is made on.
+    const target = b.standardTargetOptions(.{ .default_target = if (b.graph.host.result.os.tag == .windows) .{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .gnu } else .{ .cpu_model = .baseline } });
     const windows = target.result.os.tag == .windows;
     // ReleaseFast by default: the Debug renderer cannot hold the game's frame rate.
     const optimize = b.option(std.builtin.Optimize, "optimize", "Optimization mode (default fast)") orelse .fast;
