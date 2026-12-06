@@ -709,3 +709,11 @@
 - Release: Linux launchers are built in `debian:trixie` (the oldest common distro with SDL3, so its glibc 2.41 is the
   floor), in CI and in `release.yml`. The release's version commit and tag go to both build jobs as a git bundle and
   are pushed only once both launchers built and passed the tests.
+- CPU target (issue #43, 2026-12-05): the 0.13.0 Linux launcher died of SIGILL on the Steam Deck (Zen 2) before any
+  window, at `vmovups %zmm0` (AVX-512F) in `main`; the asset held 5894 zmm instructions. `build.zig` gave Linux the
+  default target `.{}`, which is the building machine's CPU, so the release carried the GitHub runner's AVX-512.
+  Windows never had this: naming `cpu_arch` makes Zig pick the baseline model. Linux is now
+  `.{ .cpu_model = .baseline }` (still the host OS and ABI, so the system SDL3/EGL are found): plain x86-64, SSE2,
+  for the launcher and the game the player builds alike, as on Windows; `-Dcpu=native` opts in. The Linux CI and
+  release jobs fail if `objdump` finds a ymm or zmm register in the launcher. Tests and the `xiso`/`pe` tools stay
+  on `b.graph.host` (never shipped).

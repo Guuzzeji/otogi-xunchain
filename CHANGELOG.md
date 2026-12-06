@@ -12,6 +12,9 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
   graphics backend, the default (issue #41). OpenGL and Vulkan were not affected.
 - The debug menu (F1) no longer halves the frame rate while it is open, most of all with Direct3D 11
   (issue #41). Its frame time graphs look the same.
+- Linux: the launcher crashed at once ("Illegal instruction") on the Steam Deck and on any
+  other CPU without AVX-512. It was built for the release machine's processor; it now runs
+  on every 64-bit x86 CPU, as the Windows one does.
 
 ## [0.13.0] - 2026-11-23
 

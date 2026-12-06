@@ -43,9 +43,9 @@ jobs:
     runs-on: ubuntu-latest
     container: debian:trixie
     steps:
-      - name: Install git and the SDL3, EGL and GL ES dev packages
+      - name: Install git, objdump and the SDL3, EGL and GL ES dev packages
         run: |
-          apt-get update && apt-get install -y --no-install-recommends git ca-certificates xz-utils libsdl3-dev libegl-dev libgles-dev
+          apt-get update && apt-get install -y --no-install-recommends git ca-certificates xz-utils binutils libsdl3-dev libegl-dev libgles-dev
           git config --global --add safe.directory '*' # the checkout is not the container user's
       - uses: actions/checkout@v4
       - name: Install Zig 0.17.0
@@ -56,6 +56,12 @@ jobs:
         run: |
           zig build setup
           mv zig-out/bin/otogi-xunchain zig-out/bin/otogi-xunchain-linux-x86_64
+      # Built for the baseline x86-64 CPU (build.zig), not this runner's: AVX-512 from a runner killed 0.13.0 on the Steam Deck.
+      - name: The launcher has no AVX instructions
+        run: |
+          if objdump -d zig-out/bin/otogi-xunchain-linux-x86_64 | grep -m1 -E '%[yz]mm'; then
+            echo "::error::The launcher uses AVX: it was built for this runner's CPU, not the baseline"; exit 1
+          fi
       - name: Test
         run: zig build test
       - uses: actions/upload-artifact@v4
