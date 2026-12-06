@@ -49,6 +49,42 @@ comptime {
     for (std.enums.values(Rs)) |v| std.debug.assert(@intFromEnum(v) < STATE_WORDS - 128);
 }
 
+/// D3D__DirtyFlags. A deferred state's setter stores the value and ORs its flag
+/// in (SetTextureStageStateNotInline 0xF5D40 and the title's inlined copies);
+/// D3D's lazy flush at the next draw writes the flagged states' methods to the
+/// pushbuffer and clears the flags.
+const DIRTY_FLAGS: u32 = 0x00104D28;
+const TSS_FLAGS: u32 = 0xC0F;
+
+/// The dirty flag of word `i` of the state block, for the deferred texture
+/// stage states (the title's table 0x173FD0): ADDRESSU to ALPHAKILL the stage's
+/// own bit, COLOROP to RESULTARG the combiners' 0x800, TEXTURETRANSFORMFLAGS
+/// 0x400. 0 for the rest (bump and later write their methods at once).
+pub fn tssFlag(i: usize) u32 {
+    if (i >= 128) return 0;
+    const t = i & 31;
+    return if (t < 12) @as(u32, 1) << @intCast(i >> 5) else if (t < 21) 0x800 else if (t == 21) 0x400 else 0;
+}
+
+test tssFlag {
+    try std.testing.expectEqual(1, tssFlag(@intFromEnum(Tss.addressv)));
+    try std.testing.expectEqual(4, tssFlag(2 * 32 + @intFromEnum(Tss.alphakill)));
+    try std.testing.expectEqual(0x800, tssFlag(32 + @intFromEnum(Tss.colorop)));
+    try std.testing.expectEqual(0x800, tssFlag(@intFromEnum(Tss.resultarg)));
+    try std.testing.expectEqual(0x400, tssFlag(3 * 32 + @intFromEnum(Tss.texturetransformflags)));
+    try std.testing.expectEqual(0, tssFlag(@intFromEnum(Tss.texcoordindex)));
+    try std.testing.expectEqual(0, tssFlag(128 + @intFromEnum(Rs.zfunc)));
+}
+
+/// The texture stage flags set since the last draw, cleared as the lazy flush
+/// would: the draws are replaced, so nothing else clears them.
+pub fn takeTssDirty() u32 {
+    const p = ptr(DIRTY_FLAGS)[0..4];
+    const v = std.mem.readInt(u32, p, .little);
+    std.mem.writeInt(u32, p, v & ~TSS_FLAGS, .little);
+    return v & TSS_FLAGS;
+}
+
 pub fn stateBlock(out: *[STATE_WORDS]u32) void {
     for (out, 0..) |*v, i| v.* = mem32(TEXTURE_STATE + 4 * @as(u32, @intCast(i)));
 }

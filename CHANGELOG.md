@@ -8,6 +8,10 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 ## [Unreleased]
 
 ### Fixed
+- Waterfalls in The Green Cave and Golem's Ravine were smeared into stretched stripes; they
+  now fall as on the Xbox (#42). The same fix makes Tower of Water's waterfall the game's own
+  instead of our stand-in, so it now looks as it does on the console.
+- The sea around the wrecked ships was a flat grey sheet; it has its waves again.
 - Dash attacks (dash with light or heavy attack) no longer drop the frame rate with the Direct3D 11
   graphics backend, the default (issue #41). OpenGL and Vulkan were not affected.
 - The debug menu (F1) no longer halves the frame rate while it is open, most of all with Direct3D 11
