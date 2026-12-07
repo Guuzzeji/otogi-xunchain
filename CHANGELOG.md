@@ -7,6 +7,8 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-07
+
 ### Fixed
 - Waterfalls in The Green Cave and Golem's Ravine were smeared into stretched stripes; they
   now fall as on the Xbox (#42). The same fix makes Tower of Water's waterfall the game's own
