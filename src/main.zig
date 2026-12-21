@@ -191,6 +191,7 @@ fn loadSettings(init: std.process.Init) []const u8 {
 }
 
 pub fn main(init: std.process.Init) !void {
+    host.ownEnviron(init.gpa);
     // Real pixels: otherwise Windows' display scaling renders small and
     // stretches it. Before any window, which audio and input open too.
     const dpi = if (host.windows) SetProcessDpiAwarenessContext(-4) else 1; // PER_MONITOR_AWARE_V2
