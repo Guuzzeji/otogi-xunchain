@@ -43,9 +43,9 @@ jobs:
     runs-on: ubuntu-latest
     container: debian:trixie
     steps:
-      - name: Install git, objdump and the SDL3, EGL and GL ES dev packages
+      - name: Install git and the SDL3, EGL and GL ES dev packages
         run: |
-          apt-get update && apt-get install -y --no-install-recommends git ca-certificates xz-utils binutils libsdl3-dev libegl-dev libgles-dev
+          apt-get update && apt-get install -y --no-install-recommends git ca-certificates xz-utils libsdl3-dev libegl-dev libgles-dev
           git config --global --add safe.directory '*' # the checkout is not the container user's
       - uses: actions/checkout@v4
       - name: Install Zig 0.17.0
@@ -56,15 +56,29 @@ jobs:
         run: |
           zig build setup
           mv zig-out/bin/otogi-xunchain zig-out/bin/otogi-xunchain-linux-x86_64
-      # Built for the baseline x86-64 CPU (build.zig), not this runner's: AVX-512 from a runner killed 0.13.0 on the Steam Deck.
-      - name: The launcher has no AVX instructions
-        run: |
-          if objdump -d zig-out/bin/otogi-xunchain-linux-x86_64 | grep -m1 -E '%[yz]mm'; then
-            echo "::error::The launcher uses AVX: it was built for this runner's CPU, not the baseline"; exit 1
-          fi
       - name: Test
         run: zig build test
+      # Players download the .tar.gz: a tarball keeps the exec bit, which a browser download and the artifact zip drop.
+      # The bare file stays for the launcher's self-update (asset_name in setup/main.zig), which sets the bit itself.
+      - name: Pack the launcher
+        run: tar -czf zig-out/bin/otogi-xunchain-linux-x86_64.tar.gz --owner=0 --group=0 -C zig-out/bin otogi-xunchain-linux-x86_64
       - uses: actions/upload-artifact@v4
         with:
           name: otogi-xunchain-linux-x86_64
-          path: zig-out/bin/otogi-xunchain-linux-x86_64
+          path: |
+            zig-out/bin/otogi-xunchain-linux-x86_64
+            zig-out/bin/otogi-xunchain-linux-x86_64.tar.gz
+
+  # Built for the baseline x86-64 CPU (build.zig), not the runner's: AVX-512 from a runner killed 0.13.0 on
+  # the Steam Deck. Checks every instruction of both launchers (.github/check-baseline.sh), not just ymm/zmm.
+  baseline:
+    name: Both launchers run on any x86-64 CPU
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: ../out
+      - name: No instruction beyond baseline x86-64
+        run: bash .github/check-baseline.sh ../out/otogi-xunchain-windows/otogi-xunchain.exe ../out/otogi-xunchain-linux-x86_64/otogi-xunchain-linux-x86_64

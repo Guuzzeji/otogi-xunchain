@@ -747,9 +747,12 @@
   default target `.{}`, which is the building machine's CPU, so the release carried the GitHub runner's AVX-512.
   Windows never had this: naming `cpu_arch` makes Zig pick the baseline model. Linux is now
   `.{ .cpu_model = .baseline }` (still the host OS and ABI, so the system SDL3/EGL are found): plain x86-64, SSE2,
-  for the launcher and the game the player builds alike, as on Windows; `-Dcpu=native` opts in. The Linux CI and
-  release jobs fail if `objdump` finds a ymm or zmm register in the launcher. Tests and the `xiso`/`pe` tools stay
-  on `b.graph.host` (never shipped).
+  for the launcher and the game the player builds alike, as on Windows; `-Dcpu=native` opts in. CI and the release
+  run `.github/check-baseline.sh` on both launchers: every instruction `objdump` lists, not just ymm/zmm registers
+  (the first check, which an `x86_64_v2` build with 1300-odd SSE4/POPCNT instructions passed). It fails on any VEX or
+  EVEX instruction, AVX-512 mask register, SSE3/SSSE3/SSE4.x/SSE4a, POPCNT, LZCNT, TZCNT, MOVBE, CX16, BMI1/2, ADX,
+  AES, SHA or RDRAND (2026-12-21: 0 in 600k Linux and 621k Windows instructions). Tests and the `xiso`/`pe` tools
+  stay on `b.graph.host` (never shipped).
 - Environment (issue #49, 2026-12-20): the 0.13.1 launcher segfaulted on the Steam Deck (desktop mode) right after
   logging `> zig build --fetch`. Crash stack, mapped from the stripped asset by matching bytes against an unstripped
   rebuild: `worker` > `pipeline` > `Ctx.run` > `std.process.spawn` > `Io.Threaded.spawnPosix` >
@@ -769,3 +772,8 @@
   3.2.18 library are fine: SDL keeps its ABI and the code calls nothing newer (the link would fail if it did). The
   launcher's pre-check looks for `libSDL3.so`, `libEGL.so`, `libGLESv2.so` in `/usr/lib/x86_64-linux-gnu`,
   `/usr/lib64`, `/usr/lib`; Debian and Ubuntu put those links only in the `-dev` packages.
+- Release asset (2026-12-21): a browser download, like the actions artifact zip, drops the exec bit, so players had
+  to `chmod +x`. The release now also has `otogi-xunchain-linux-x86_64.tar.gz`, packed in the Linux job while the bit
+  is set; Dolphin's **Extract here** keeps it, and a double-click starts the launcher after KDE's one "launch this
+  file?" prompt. The bare file stays: launchers already out there self-update from `asset_name`, and `swapIn` sets
+  the bit itself. Checked on the SteamOS VM: Extract here, double-click, Launch, Build the game with the defaults.

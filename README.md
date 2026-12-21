@@ -85,8 +85,8 @@ You need, besides the disc, space and RAM above:
 
 Then:
 
-1. Download `otogi-xunchain-linux-x86_64` from [Releases](https://github.com/Guuzzeji/otogi-xunchain/releases/latest), into the folder with your `.iso` if you like.
-2. Make it runnable and start it: `chmod +x otogi-xunchain-linux-x86_64 && ./otogi-xunchain-linux-x86_64`
+1. Download `otogi-xunchain-linux-x86_64.tar.gz` from [Releases](https://github.com/Guuzzeji/otogi-xunchain/releases/latest) (on the Steam Deck, in Desktop Mode).
+2. Right-click it, **Extract** > **Extract here** (or `tar -xzf otogi-xunchain-linux-x86_64.tar.gz`), then double-click `otogi-xunchain-linux-x86_64` and choose **Launch** if asked (or run `./otogi-xunchain-linux-x86_64`). With your `.iso` in the same folder, the launcher finds it on its own.
 3. As on Windows: **Install**, **Build the game**, then **Play**. The game is `otogi` in the install folder; your saves go to `~/.local/share/Otogi`.
 
 In WSL, Mesa draws on the CPU (slow, and the launcher alone takes about 3 cores) unless told to use your GPU through Direct3D 12: start the launcher with `GALLIUM_DRIVER=d3d12 ./otogi-xunchain-linux-x86_64` (add `MESA_D3D12_DEFAULT_ADAPTER_NAME=<part of your GPU's name>` if you have more than one); the game it starts gets the same.
