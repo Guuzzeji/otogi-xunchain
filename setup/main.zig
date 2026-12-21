@@ -115,6 +115,9 @@ var step_at = std.atomic.Value(u32).init(0);
 var result: enum { none, ok, failed } = .none;
 var fail_msg: [256:0]u8 = @splat(0);
 var ram_gb: u64 = 0;
+/// The environment the build's tools get (ZIG_GLOBAL_CACHE_DIR added). Not
+/// libc's setenv: std spawns from its own startup copy and would not pass it.
+var env_map: *std.process.Environ.Map = undefined;
 var started_ms: u64 = 0;
 var finished_ms: u64 = 0;
 var step_ms: u64 = 0; // when the current step started
@@ -285,6 +288,8 @@ fn z(buf: []u8, comptime f: []const u8, args: anytype) [:0]const u8 {
 }
 
 pub fn main(init: std.process.Init) !void {
+    host.ownEnviron(init.gpa);
+    env_map = init.environ_map;
     const io = init.io;
     const gpa = init.gpa;
     ram_gb = (std.process.totalSystemMemory() catch 0) >> 30;
@@ -1345,7 +1350,7 @@ const Ctx = struct {
         // Both streams copied to the log here. Given the log file itself (.file),
         // Zig reopens it by name: the tool then writes from offset 0 over the log.
         if (cancel.load(.acquire)) return error.Cancelled;
-        var child = try std.process.spawn(c.io, .{ .argv = argv, .cwd = .{ .path = cwd }, .stdin = .ignore, .stdout = .pipe, .stderr = .pipe, .create_no_window = true, .pgid = if (windows) null else 0 });
+        var child = try std.process.spawn(c.io, .{ .argv = argv, .cwd = .{ .path = cwd }, .stdin = .ignore, .stdout = .pipe, .stderr = .pipe, .environ_map = env_map, .create_no_window = true, .pgid = if (windows) null else 0 });
         if (windows) {
             if (job) |j| _ = AssignProcessToJobObject(j, child.id.?);
         }
@@ -1527,7 +1532,7 @@ fn pipeline(c: *Ctx) !void {
 
     // Zig's cache (packages too) stays in the build folder; zig build has
     // no flag for it, the child inherits this.
-    host.setEnv("ZIG_GLOBAL_CACHE_DIR", (std.fmt.allocPrintSentinel(c.gpa, os("{s}\\zig-cache"), .{c.work}, 0) catch unreachable).ptr);
+    try env_map.put("ZIG_GLOBAL_CACHE_DIR", c.path("{s}\\zig-cache", .{c.work}));
 
     try next(c, 3);
     const tools = c.path("{s}\\tools", .{c.work});
