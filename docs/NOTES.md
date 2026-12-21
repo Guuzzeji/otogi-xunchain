@@ -685,11 +685,12 @@
   - The bump and changelog shell and the box parser were dry-run locally on scratch copies.
 
 ## Linux (M8, 2026-11-22)
-- Build: `zig build` on a Linux host targets the host (Windows still defaults to x86_64-windows-gnu). Needs SDL3, EGL,
-  GL ES dev packages (Ubuntu 26.04: `libsdl3-dev libegl-dev libgles-dev pkg-config`). `toolkit_c` is split into the
+- Build: `zig build` on a Linux host targets the host (Windows still defaults to x86_64-windows-gnu). Links the system's
+  SDL3, EGL and GL ES; their headers come from the SDL mingw zip and ANGLE's zip, which hold the same headers
+  for every OS (see "Headers" below). `toolkit_c` is split into the
   common set, `toolkit_windows` (D3D11, Media Foundation, GDI, raw input, XAudio2's twin) and `toolkit_posix`
   (`platform/win32_compat.c`). `src/linux_stubs.c` covers what the left-out files provide and Otogi never calls
-  (the RECOMP_FB_WINDOW debug window, `mkb_merge`). ANGLE and the SDL mingw zip are lazy, so Linux never fetches them.
+  (the RECOMP_FB_WINDOW debug window, `mkb_merge`). ANGLE and the SDL mingw zip are lazy; Linux fetches them for the headers only.
 - Host: `src/host.zig` holds the few OS calls std has no io-free form of (lock + condition, steady clock, sleep,
   mkdir, setenv, CPU and RAM for the debug menu); `gl_hle`, `input` and `debug_menu` use it in place of their own
   kernel32 externs. Paths use `/` (Windows takes it too). Saves: `$XDG_DATA_HOME/Otogi`, else `~/.local/share/Otogi`.
@@ -749,3 +750,11 @@
   for the launcher and the game the player builds alike, as on Windows; `-Dcpu=native` opts in. The Linux CI and
   release jobs fail if `objdump` finds a ymm or zmm register in the launcher. Tests and the `xiso`/`pe` tools stay
   on `b.graph.host` (never shipped).
+- Headers (issue #49, 2026-12-20): SteamOS ships SDL3, libEGL and libGLESv2 (with their unversioned `.so` links) but
+  strips all of `/usr/include`, and making the root writable to add them takes `passwd`, `steamos-readonly disable`,
+  pacman keyring setup and `pacman -S sdl3 libglvnd`. The build now takes SDL3's headers from the SDL mingw zip and the
+  Khronos EGL/GL ES headers from ANGLE's zip on Linux too (both are plain headers: ANGLE's `eglplatform.h` uses
+  `void *` native types on Linux unless `USE_X11`, so no X11 headers either). Headers from SDL 3.4 against SteamOS's
+  3.2.18 library are fine: SDL keeps its ABI and the code calls nothing newer (the link would fail if it did). The
+  launcher's pre-check looks for `libSDL3.so`, `libEGL.so`, `libGLESv2.so` in `/usr/lib/x86_64-linux-gnu`,
+  `/usr/lib64`, `/usr/lib`; Debian and Ubuntu put those links only in the `-dev` packages.

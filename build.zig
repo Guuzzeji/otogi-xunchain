@@ -14,7 +14,7 @@ pub fn build(b: *std.Build) void {
     };
 
     // Windows: x86_64-windows-gnu. Linux: the host, so the system's SDL3, EGL
-    // and GL ES headers and libraries are found. The CPU is the baseline on both
+    // and GL ES libraries are found. The CPU is the baseline on both
     // (Windows: implied by naming the arch), never the building machine's: a
     // launcher built on an AVX-512 CI runner died of SIGILL on the Steam Deck.
     // -Dcpu=native tunes a build for the machine it is made on.
@@ -52,19 +52,21 @@ pub fn build(b: *std.Build) void {
     // events (src/ui.cpp), in the launcher's theme and font. A library of its
     // own, so its flags stay off the lifted C.
     const ui = b.addLibrary(.{ .name = "ui", .root_module = b.createModule(.{ .target = target, .optimize = .ReleaseSmall, .link_libc = true }) });
+    // Headers, on Linux too: SDL3's from its official package, EGL and GL ES
+    // (Khronos's) from ANGLE's. SteamOS ships the libraries but strips every
+    // header (issue #49), so the system's are never needed.
+    const angle = b.lazyDependency("angle", .{}) orelse return;
+    const sdl_dir = (b.lazyDependency("sdl", .{}) orelse return).path("x86_64-w64-mingw32");
+    gl.addIncludePath(angle.path("include"));
+    sdl.addIncludePath(sdl_dir.path(b, "include"));
+    for ([_]std.Build.LazyPath{ angle.path("include"), sdl_dir.path(b, "include") }) |p| ui.root_module.addIncludePath(p);
     if (windows) {
-        // ANGLE (GL ES 3 on D3D11/Vulkan/GL): headers, import libs, and the 4 DLLs beside the exe.
-        const angle = b.lazyDependency("angle", .{}) orelse return;
-        gl.addIncludePath(angle.path("include"));
-        ui.root_module.addIncludePath(angle.path("include"));
+        // ANGLE (GL ES 3 on D3D11/Vulkan/GL): import libs, and the 4 DLLs beside the exe.
         mod.addObjectFile(angle.path("lib/libEGL.dll.lib"));
         mod.addObjectFile(angle.path("lib/libGLESv2.dll.lib"));
         inline for (.{ "libEGL.dll", "libGLESv2.dll", "d3dcompiler_47.dll", "vulkan-1.dll" }) |dll|
             b.getInstallStep().dependOn(&b.addInstallBinFile(angle.path("bin/" ++ dll), dll).step);
         // SDL3 (window, events, gamepads): the official prebuilt DLL beside the exe.
-        const sdl_dir = (b.lazyDependency("sdl", .{}) orelse return).path("x86_64-w64-mingw32");
-        sdl.addIncludePath(sdl_dir.path(b, "include"));
-        ui.root_module.addIncludePath(sdl_dir.path(b, "include"));
         mod.addObjectFile(sdl_dir.path(b, "lib/libSDL3.dll.a"));
         b.getInstallStep().dependOn(&b.addInstallBinFile(sdl_dir.path(b, "bin/SDL3.dll"), "SDL3.dll").step);
         for ([_][]const u8{ "kernel32", "bcrypt", "d3d11", "dxgi", "dxguid", "d3dcompiler_47", "mfplat", "mfreadwrite", "mfuuid", "mf", "ole32", "winmm", "xaudio2_8", "dbghelp", "gdi32", "user32" }) |l|
@@ -72,9 +74,9 @@ pub fn build(b: *std.Build) void {
         mod.addWin32ResourceFile(.{ .file = b.path("src/otogi.rc") }); // the icon
     } else {
         // Linux: the system's SDL3, EGL and GL ES (Mesa); audio on SDL3 too.
+        mod.addIncludePath(sdl_dir.path(b, "include")); // apu_sdl3.c
         mod.addCSourceFiles(.{ .files = &.{ "src/apu_sdl3.c", "src/linux_stubs.c" }, .flags = c_flags });
         for ([_][]const u8{ "SDL3", "EGL", "GLESv2", "m" }) |l| mod.linkSystemLibrary(l, .{});
-        for ([_][]const u8{ "SDL3", "GLESv2" }) |l| ui.root_module.linkSystemLibrary(l, .{}); // their headers
     }
     mod.addImport("gl", gl.createModule());
     mod.addImport("sdl", sdl.createModule());

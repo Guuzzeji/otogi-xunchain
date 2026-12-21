@@ -74,8 +74,10 @@ There is a native Linux version too: the same launcher and game, built for Linux
 
 You need, besides the disc, space and RAM above:
 
-- 64-bit x86 Linux with SDL 3.2 or newer (Ubuntu 25.04+, Debian 13, Fedora 42+, Arch and the like).
-- The SDL3, EGL and OpenGL ES development packages and fontconfig, which the build links against:
+- 64-bit x86 Linux with SDL 3.2 or newer (SteamOS, Ubuntu 25.04+, Debian 13, Fedora 42+, Arch and the like).
+- SDL3, EGL and OpenGL ES, which the game links against. **SteamOS has them already: install nothing.**
+  Elsewhere the build looks for `libSDL3.so`, `libEGL.so` and `libGLESv2.so`, which some distros only
+  put in their dev packages; the launcher says so if one is missing:
   - Ubuntu and Debian: `sudo apt install libsdl3-dev libegl-dev libgles-dev fontconfig`
   - Fedora: `sudo dnf install SDL3-devel mesa-libEGL-devel mesa-libGLES-devel fontconfig`
   - Arch: `sudo pacman -S sdl3 mesa fontconfig`

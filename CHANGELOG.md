@@ -7,6 +7,10 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ## [Unreleased]
 
+### Fixed
+- Linux: the build no longer needs SDL3, EGL and GL ES development packages. On the Steam Deck (SteamOS) you
+  install nothing: pick the disc and build (issue #49).
+
 ## [0.13.1] - 2026-12-07
 
 ### Fixed
