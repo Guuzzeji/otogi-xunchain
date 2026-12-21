@@ -59,6 +59,15 @@ pub fn mkdir(path: [*:0]const u8) void {
     _ = if (windows) _mkdir(path) else std.c.mkdir(path, 0o755);
 }
 
+/// Linux: call first in main. std's Io keeps the startup envp array, with its
+/// length, for every spawn and stderr print; libc's unsetenv shifts that same
+/// array in place, and SDL3 on Wayland unsets XDG_ACTIVATION_TOKEN (set when
+/// KDE starts an app, as on the Steam Deck). Std then reads a NULL entry and
+/// segfaults (issue 49). libc gets its own copy to edit.
+pub fn ownEnviron(gpa: std.mem.Allocator) void {
+    if (!windows) std.c.environ = (gpa.dupeSentinel(?[*:0]u8, std.mem.span(std.c.environ), null) catch return).ptr;
+}
+
 /// name=value in this process's environment (C getenv sees it). An empty
 /// value removes it, as Windows does.
 pub fn setEnv(name: [*:0]const u8, value: [*:0]const u8) void {
