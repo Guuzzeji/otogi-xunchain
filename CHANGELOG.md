@@ -13,6 +13,8 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 - Linux: the build keeps Zig's downloads in the install's `build` folder, as on Windows, instead of `~/.cache/zig`.
 - Linux: the build no longer needs SDL3, EGL and GL ES development packages. On the Steam Deck (SteamOS) you
   install nothing: pick the disc and build (issue #49).
+- Linux: the launcher now also comes as `otogi-xunchain-linux-x86_64.tar.gz`. Extract it and double-click the
+  launcher: no `chmod +x` or terminal needed.
 
 ## [0.13.1] - 2026-12-07
 

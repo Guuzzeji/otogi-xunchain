@@ -769,3 +769,8 @@
   3.2.18 library are fine: SDL keeps its ABI and the code calls nothing newer (the link would fail if it did). The
   launcher's pre-check looks for `libSDL3.so`, `libEGL.so`, `libGLESv2.so` in `/usr/lib/x86_64-linux-gnu`,
   `/usr/lib64`, `/usr/lib`; Debian and Ubuntu put those links only in the `-dev` packages.
+- Release asset (2026-12-21): a browser download, like the actions artifact zip, drops the exec bit, so players had
+  to `chmod +x`. The release now also has `otogi-xunchain-linux-x86_64.tar.gz`, packed in the Linux job while the bit
+  is set; Dolphin's **Extract here** keeps it, and a double-click starts the launcher after KDE's one "launch this
+  file?" prompt. The bare file stays: launchers already out there self-update from `asset_name`, and `swapIn` sets
+  the bit itself. Checked on the SteamOS VM: Extract here, double-click, Launch, Build the game with the defaults.

@@ -64,7 +64,13 @@ jobs:
           fi
       - name: Test
         run: zig build test
+      # Players download the .tar.gz: a tarball keeps the exec bit, which a browser download and the artifact zip drop.
+      # The bare file stays for the launcher's self-update (asset_name in setup/main.zig), which sets the bit itself.
+      - name: Pack the launcher
+        run: tar -czf zig-out/bin/otogi-xunchain-linux-x86_64.tar.gz --owner=0 --group=0 -C zig-out/bin otogi-xunchain-linux-x86_64
       - uses: actions/upload-artifact@v4
         with:
           name: otogi-xunchain-linux-x86_64
-          path: zig-out/bin/otogi-xunchain-linux-x86_64
+          path: |
+            zig-out/bin/otogi-xunchain-linux-x86_64
+            zig-out/bin/otogi-xunchain-linux-x86_64.tar.gz

@@ -1,5 +1,5 @@
 # Releases the launcher on GitHub, for Windows (otogi-xunchain.exe) and Linux
-# (otogi-xunchain-linux-x86_64), with the changelog section as notes.
+# (otogi-xunchain-linux-x86_64.tar.gz, and the bare file for self-update), with the changelog section as notes.
 # By hand only: Actions > Release > Run workflow. Merging a PR releases nothing; its changes
 # wait under "Unreleased" in the changelog until the next run, which turns that section into
 # the new version, commits and tags it, then releases.
@@ -172,10 +172,16 @@ jobs:
           fi
       - name: Test
         run: zig build test
+      # Players download the .tar.gz: a tarball keeps the exec bit, which a browser download and the artifact zip drop.
+      # The bare file stays for the launcher's self-update (asset_name in setup/main.zig), which sets the bit itself.
+      - name: Pack the launcher
+        run: tar -czf zig-out/bin/otogi-xunchain-linux-x86_64.tar.gz --owner=0 --group=0 -C zig-out/bin otogi-xunchain-linux-x86_64
       - uses: actions/upload-artifact@v4
         with:
           name: otogi-xunchain-linux-x86_64
-          path: zig-out/bin/otogi-xunchain-linux-x86_64
+          path: |
+            zig-out/bin/otogi-xunchain-linux-x86_64
+            zig-out/bin/otogi-xunchain-linux-x86_64.tar.gz
 
   # ponytail: a PR merged during the builds makes this push fail (not fast-forward).
   # Re-run the workflow: nothing was pushed, so it bumps again from the new main. Rebase here if that gets common.
@@ -202,5 +208,6 @@ jobs:
           git push origin "$v^{commit}:refs/heads/main" "$v"
           # The launcher updates itself from the asset named for its OS (asset_name in setup/main.zig).
           gh release create "$v" "$out/otogi-xunchain-windows/otogi-xunchain.exe" "$out/otogi-xunchain-linux-x86_64/otogi-xunchain-linux-x86_64" \
+            "$out/otogi-xunchain-linux-x86_64/otogi-xunchain-linux-x86_64.tar.gz" \
             setup/assets/OFL-ShipporiMinchoB1.txt setup/assets/THIRD-PARTY-NOTICES.txt \
             --title "Otogi XUnchain $v" --notes-file "$out/release/notes.md"
