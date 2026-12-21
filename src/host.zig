@@ -89,9 +89,19 @@ pub fn startClean(path: [:0]const u8) bool {
     var e = std.c.environ;
     while (e[0]) |v| : (e += 1) if (!std.mem.startsWith(u8, std.mem.span(v), "RECOMP_")) env.append(a, v) catch return false;
     env.append(a, null) catch return false;
-    var pid: c_int = 0;
     const argv = [_:null]?[*:0]const u8{path.ptr};
-    return posix_spawn(&pid, path.ptr, null, null, &argv, @ptrCast(env.items.ptr)) == 0;
+    if (access(path.ptr, 1) != 0) return false; // X_OK
+    // Its own session, and /dev/null for its output: not the game's otogi.log.
+    // The child calls only what is safe after fork in a threaded process.
+    const pid = fork();
+    if (pid == 0) {
+        _ = setsid();
+        const null_fd = open("/dev/null", 2); // O_RDWR
+        for (0..3) |fd| _ = dup2(null_fd, @intCast(fd));
+        _ = execve(path.ptr, &argv, @ptrCast(env.items.ptr));
+        _exit(127);
+    }
+    return pid > 0;
 }
 
 pub fn mkdir(path: [*:0]const u8) void {
@@ -221,4 +231,10 @@ extern "c" fn popen([*:0]const u8, [*:0]const u8) ?*anyopaque;
 extern "c" fn pclose(*anyopaque) c_int;
 extern "c" fn fread([*]u8, usize, usize, *anyopaque) usize;
 extern "c" fn getrusage(who: c_int, usage: *anyopaque) c_int;
-extern "c" fn posix_spawn(pid: *c_int, path: [*:0]const u8, actions: ?*const anyopaque, attr: ?*const anyopaque, argv: [*:null]const ?[*:0]const u8, envp: [*:null]const ?[*:0]const u8) c_int;
+extern "c" fn access(path: [*:0]const u8, mode: c_int) c_int;
+extern "c" fn fork() c_int;
+extern "c" fn setsid() c_int;
+extern "c" fn open(path: [*:0]const u8, flags: c_int, ...) c_int;
+extern "c" fn dup2(old: c_int, new: c_int) c_int;
+extern "c" fn execve(path: [*:0]const u8, argv: [*:null]const ?[*:0]const u8, envp: [*:null]const ?[*:0]const u8) c_int;
+extern "c" fn _exit(status: c_int) noreturn;
