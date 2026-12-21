@@ -1,4 +1,4 @@
-// The game's menus in RmlUi: the settings page and frame rate counter
+// The game's menus in RmlUi: the pause menu and frame rate counter
 // (context 0, src/settings_menu.zig) and the F1 debug menu (context 1,
 // src/debug_menu.zig). SDL3's events in (RmlUi's SDL platform backend), its
 // GL3 renderer in GL ES 3 mode out, into ANGLE's context over the window after
@@ -89,6 +89,19 @@ public:
 };
 static Listeners listeners;
 
+// The pause menu hides each settings row's help; the focused row's shows in #desc.
+class FocusHelp : public Rml::EventListener {
+public:
+    void ProcessEvent(Rml::Event& e) override {
+        Rml::Element* desc = byId("desc");
+        if (!desc) return;
+        Rml::Element* row = e.GetTargetElement()->Closest(".setting");
+        Rml::Element* help = row ? row->QuerySelector(".help") : nullptr;
+        desc->SetInnerRML(help ? help->GetInnerRML() : "");
+    }
+};
+static FocusHelp focus_help;
+
 extern "C" bool ui_init(SDL_Window* w) {
     window = w;
     renderer = new Renderer(); // compiles its shaders: the GL context must be current
@@ -105,6 +118,7 @@ extern "C" bool ui_init(SDL_Window* w) {
 
 extern "C" bool ui_load(int i, const char* path) {
     doc[i] = ctx[i]->LoadDocument(path);
+    if (doc[i] && i == 0) doc[i]->AddEventListener(Rml::EventId::Focus, &focus_help, true);
     return doc[i] != nullptr;
 }
 
@@ -142,9 +156,9 @@ extern "C" void ui_blur(int i) {
     if (doc[i]) doc[i]->Focus();
 }
 
-// ── Controller: bits up, down, left, right (d-pad or stick), A, B = 1, 2, 4,
-// 8, 16, 32. Moves repeat while held; the first one focuses the first control.
-// A clicks. Returns the buttons newly down (B closes, in Zig).
+// ── Controller: bits up, down, left, right (d-pad or stick), A, B, LB, RB = 1, 2, 4,
+// 8, 16, 32, 64, 128. Moves repeat while held; the first one focuses the first control.
+// A clicks. Returns the buttons newly down (B, LB and RB are Zig's).
 extern "C" int ui_pad(int i, int b) {
     static int held;
     static Uint64 next_repeat;
@@ -173,6 +187,13 @@ extern "C" void ui_focus_first(int i) {
     ctx[i]->Update();
     doc[i]->Focus();
     focusFirst(i);
+}
+
+// Focus element `id`, with the focus ring (laid out first: it may have just been shown).
+extern "C" void ui_focus(int i, const char* id) {
+    if (!doc[i]) return;
+    ctx[i]->Update();
+    if (Rml::Element* el = doc[i]->GetElementById(id)) el->Focus(true);
 }
 
 // A bar graph `id`: n bars (at most graph_w), bar k is v[(at + k) % n] / max of

@@ -95,7 +95,7 @@ In WSL, Mesa draws on the CPU (slow, and the launcher alone takes about 3 cores)
 
 <p align="center"><img src="docs/img/launcher-settings.png" alt="The launcher's Settings page: window mode, a list of fullscreen resolutions, internal resolution, widescreen, frame rate and more, each with its explanation" width="70%"></p>
 
-The launcher's Settings page edits `settings.ini` beside `otogi.exe`, which has a comment on every line. The main ones:
+The launcher's Settings page edits `settings.ini` beside `otogi.exe`, which has a comment on every line. In game, the pause menu (F10, or Back+Start on a controller) has the same settings in tabs, and Quit to launcher / Quit to desktop. The main ones:
 
 | Setting | Values |
 |---|---|
@@ -106,6 +106,7 @@ The launcher's Settings page edits `settings.ini` beside `otogi.exe`, which has 
 | `framerate` | 0 = monitor refresh, 30 = original |
 | `vsync` | 1 on, 0 off |
 | `gfx` | `d3d11`, `vulkan` or `gl` |
+| `texture_filter` | 0 = original, 1 = trilinear, 4 / 8 / 16 = anisotropic (sharper ground at a distance) |
 | `cam_invert` | 1 = modern right stick, 0 = original |
 | `cam_invert_y` | 1 = flip the right stick's up/down from what `cam_invert` gives (inverted look) |
 | `show_mouse` | 0 = pointer hidden while a controller is connected, 1 = always shown |
@@ -129,6 +130,7 @@ Keyboard:
 | Q / E | White / Black |
 | Enter / Backspace | Start / Back |
 | Arrows | D-pad |
+| F10 | Pause menu (settings, quit); Esc goes back, Q / E switch its tabs |
 | F1 | Debug menu |
 | Alt+Enter | Window / fullscreen |
 

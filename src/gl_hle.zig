@@ -419,6 +419,7 @@ fn glInitRest() bool {
     gl.glGenBuffers(1, &vbo);
     gl.glGenBuffers(1, &ibo);
     gl.glGenSamplers(4, &samplers);
+    if (hasExt("GL_EXT_texture_filter_anisotropic")) gl.glGetFloatv(0x84FF, &max_aniso); // GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT
     gl.glPixelStorei(gl.GL_UNPACK_ALIGNMENT, 1);
     gl.glPixelStorei(gl.GL_PACK_ALIGNMENT, 1);
     // ponytail: one back buffer for every render target; the title sets the
@@ -1460,10 +1461,22 @@ fn glWrap(v: u32) gl.GLint {
     };
 }
 
+/// settings.ini texture_filter: 0 the game's filtering, 1 trilinear, 2 to 16
+/// also anisotropic (at most the GPU's). Only on samplers the game gives a mip
+/// filter, the world's textures: 2D drawn pixel for pixel stays as it was.
+/// Null: read RECOMP_TEXTURE_FILTER again (the settings page changed it).
+pub var tex_filter: ?u32 = null;
+var max_aniso: f32 = 1; // 1: no GL_EXT_texture_filter_anisotropic
+
+fn texFilter() u32 {
+    if (tex_filter == null) tex_filter = std.fmt.parseInt(u32, std.mem.span(std.c.getenv("RECOMP_TEXTURE_FILTER") orelse "0"), 10) catch 0;
+    return tex_filter.?;
+}
+
 fn applyStages(k: *Key) void {
     const tss = d3d.tss;
     const S = struct {
-        var set: [4][7]u32 = @splat(@splat(0xFFFFFFFF));
+        var set: [4][8]u32 = @splat(@splat(0xFFFFFFFF));
     };
     for (0..4) |st| {
         const s: u32 = @intCast(st);
@@ -1483,19 +1496,23 @@ fn applyStages(k: *Key) void {
             const mip = tss(s, .mipfilter);
             // Only this writes the samplers, so values equal to the last ones set are skipped:
             // most draws change none, and a changed sampler costs again at the draw.
-            const sv = [7]u32{ tss(s, .addressu), tss(s, .addressv), tss(s, .addressw), mag, min, mip, tss(s, .maxmiplevel) };
+            const filter = texFilter();
+            const sv = [8]u32{ tss(s, .addressu), tss(s, .addressv), tss(s, .addressw), mag, min, mip, tss(s, .maxmiplevel), filter };
             if (!std.mem.eql(u32, &sv, &S.set[st])) {
                 S.set[st] = sv;
+                const smooth = filter != 0 and mip != 0; // texture_filter on a mipmapped texture
                 gl.glSamplerParameteri(smp, gl.GL_TEXTURE_WRAP_S, glWrap(sv[0]));
                 gl.glSamplerParameteri(smp, gl.GL_TEXTURE_WRAP_T, glWrap(sv[1]));
                 gl.glSamplerParameteri(smp, gl.GL_TEXTURE_WRAP_R, glWrap(sv[2]));
-                gl.glSamplerParameteri(smp, gl.GL_TEXTURE_MAG_FILTER, if (mag == 1) gl.GL_NEAREST else gl.GL_LINEAR);
-                gl.glSamplerParameteri(smp, gl.GL_TEXTURE_MIN_FILTER, switch (mip) {
+                gl.glSamplerParameteri(smp, gl.GL_TEXTURE_MAG_FILTER, if (mag == 1 and !smooth) gl.GL_NEAREST else gl.GL_LINEAR);
+                gl.glSamplerParameteri(smp, gl.GL_TEXTURE_MIN_FILTER, if (smooth) gl.GL_LINEAR_MIPMAP_LINEAR else switch (mip) {
                     0 => if (min == 1) gl.GL_NEAREST else gl.GL_LINEAR,
                     1 => if (min == 1) gl.GL_NEAREST_MIPMAP_NEAREST else gl.GL_LINEAR_MIPMAP_NEAREST,
                     else => if (min == 1) gl.GL_NEAREST_MIPMAP_LINEAR else gl.GL_LINEAR_MIPMAP_LINEAR,
                 });
                 gl.glSamplerParameterf(smp, gl.GL_TEXTURE_MIN_LOD, @floatFromInt(sv[6]));
+                // GL_TEXTURE_MAX_ANISOTROPY_EXT
+                if (max_aniso > 1) gl.glSamplerParameterf(smp, 0x84FE, if (smooth and filter > 1) @min(@as(f32, @floatFromInt(filter)), max_aniso) else 1);
             }
         }
         k.colorop[st] = @truncate(tss(s, .colorop));

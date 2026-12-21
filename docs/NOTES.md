@@ -261,6 +261,13 @@
   between them: a box, not a flame. Game frames were right, which is why draw-log captures (always a game frame)
   never showed it. c159 of that program now comes from the newer frame unblended. To see an in-between frame, replay
   the final pass with `fr_prev` at t = 0.5. Other programs that step through a sheet by a constant would need the same.
+- Texture filtering (`texture_filter`, Discussion #45): 0 the game's own; 1 trilinear; 2 to 16 also anisotropic
+  (`GL_EXT_texture_filter_anisotropic`, capped at the GPU's maximum). Applied
+  in `applyStages` only to samplers the game gives a mip filter (D3D `mipfilter` != none), the world's textures:
+  min filter `LINEAR_MIPMAP_LINEAR`, mag linear, the anisotropy. 2D (HUD, text, menus) has no mip filter and stays as
+  the game set it. Every texture has `GL_TEXTURE_MAX_LEVEL` set to its levels, so mip filtering is safe on any. The
+  value is part of the per-stage sampler key, so a change from the menu re-sets the samplers at the next draw.
+  Seen in m001: the ground's grass stays sharp to the far wall at 16x, HUD and text unchanged.
 
 ## Stage fixes (after M6)
 - In the Heavens (m027) white-out: the character after-image pass draws characters into a 640x480 target (fades it with a
@@ -473,7 +480,7 @@
   the command queue for on* attributes, start-up. Fonts: Segoe UI and Consolas from `%WINDIR%\Fonts`, as the
   launcher. RmlUi starts the first time a menu or the overlay is wanted; until then `debug_menu.draw` returns after
   a few compares.
-- Two contexts: 0 the settings page and metrics overlay (dp = window height / 600: 15 dp text is 27 px at 1080p,
+- Two contexts: 0 the pause menu and metrics overlay (dp = window height / 600: 15 dp text is 27 px at 1080p,
   36 at 1440p, 54 at 4K), 1 the debug menu (dp 1.25, growing past 1080p). Drawn at the end of `blitWindow`, on the
   render thread, into frame buffer 0 after the game frame (and its in-between blend), so shots include them and
   every shown frame has them, held ones too. `ui_frame` saves and restores the GL state the game expects (program,
@@ -482,14 +489,14 @@
   and blends it over the window; with only the overlay shown, context 0 is sized to the overlay's corner box
   (`ui.frame`), so that layer stays small. Cost on the dev PC (RX 6700 XT, 1440p): 0.06 ms CPU a frame for the
   overlay alone, 0.1 ms with the page open.
-- Input (`debug_menu.event`): F1 and F10 toggle. The settings page takes every SDL event while open (key presses do
+- Input (`debug_menu.event`): F1 and F10 toggle. The pause menu takes every SDL event while open (key presses do
   not reach the game). The debug menu takes the mouse, and keys only while one of its text fields has the focus
   (`ui_typing`), so the game plays with it open and Enter does not click the last button. Pads: `input.poll`
-  turns the merged host pads' d-pad/left stick, A and B into `ui_pad` while the page is open (moves repeat; the
-  first focuses the first control; A clicks; B closes). A move with nothing focused focuses the first control
+  turns the merged host pads' d-pad/left stick, A, B, LB and RB into `ui_pad` while the menu is open (moves repeat; the
+  first focuses the first control; A clicks; B, LB and RB go back to Zig). A move with nothing focused focuses the first control
   (keyboard too). Navigation is RmlUi's spatial `nav: auto` from the theme; on the page every control sits under
   its label at the left, so up/down go row by row (beside the label, the right-hand toggles were skipped).
-- Text fields on the settings page apply on Enter (`linebreak` in RmlUi's change event; `ui.cpp`'s listener drops
+- Text fields in the pause menu's settings apply on Enter (`linebreak` in RmlUi's change event; `ui.cpp`'s listener drops
   the others), so a half-typed resolution never switches the screen mode. The debug menu's apply as you type.
 - `ui_set` skips markup equal to the last set on the same element; it keys on the element too, since markup set on
   a parent makes new, empty children (seen: the steppers' values vanished after the form was rebuilt).
@@ -497,7 +504,9 @@
   16-23; arrows extended) reaches SDL and the menus; without a scan code SDL sees no arrow keys. Mouse: post
   WM_MOUSEMOVE, WM_LBUTTONDOWN and WM_LBUTTONUP back to back (SDL's mouse-leave for a pointer outside the window
   must come after them); a click right after a screenshot was sometimes lost. Typed characters (WM_CHAR from posted
-  key downs) arrived only in some runs: text input needs keyboard focus. Screenshots: `logs\drawlog`.
+  key downs) arrived only in some runs: text input needs keyboard focus. Screenshots: `logs\drawlog`, or
+  `PrintWindow` with `PW_CLIENTONLY | PW_RENDERFULLCONTENT` (3) on the window, which also works in the background.
+  Steam Deck size: `SetWindowPos` the window (`window = 0`) to a 1280x800 client area.
 
 ## Debug menu (F1)
 - `src/debug_menu.zig` and `src/cheats.zig`, document `src/ui/debug.rml` (the launcher's theme, smaller): a window
@@ -528,26 +537,45 @@
   infinite magic tested in stage 1.
 - Seen with it: in m005 the magic gauge draws on a white square (not looked into).
 
-## Settings page (F10, issue #10)
-- `src/settings_menu.zig`, document `src/ui/settings.rml`: the launcher's look (`setup/ui/theme.rcss`, flat Xbox green
-  over the held game frame, dimmed) and its rows: `logic.formRml` writes the form's markup (chips, toggles,
+## Pause menu (F10; was the settings page, issue #10)
+- `src/settings_menu.zig`, document `src/ui/settings.rml`. F10 or Back+Start on any pad toggles it. A panel down the
+  left over the held, dimmed game frame (a gradient, so the game stays in view on the right), sized for a pad and a
+  1280x800 handheld: dp = window height / 600 is 1.33 px there, rows are 52 dp. Three views:
+  - Main: Resume, Settings, then at the bottom Quit to launcher and Quit to desktop (`.item`, `nav: vertical`).
+  - Settings: the panel widens to 860 dp; tabs Display, Graphics, Controls, Other (`logic.Known.tab`, `logic.tabOf`;
+    keys the table lacks go under Other), one tab's rows at a time. The tabs are not focusable: LB/RB, Q/E or a
+    tap switch them, so up/down stay on the rows. Each row's help (its `;` lines in settings.ini) is hidden; a
+    focus listener in `ui.cpp` (`FocusHelp`, capture phase on the document) copies the focused row's into `#desc`.
+  - Confirm: "Quit to the desktop?" / launcher, with "No, keep playing" focused.
+  B / Esc go back one view (from Main: resume). Each view change focuses a row by id (`ui_focus`, with the focus
+  ring); Settings focuses its first control (`ui_focus_first`; hidden views and the tabs are skipped). The hints
+  along the bottom are the pad's (A, B, LB RB) while a host pad is connected (`input.connected`), else the keys.
+- Quit to desktop is `std.process.exit(0)`, as closing the window. Quit to launcher starts the launcher beside the
+  game (the working directory; the launcher's `installSelf` puts `otogi-xunchain.exe` /
+  `otogi-xunchain-linux-x86_64` there) with `host.startClean`, which drops every `RECOMP_*` variable: settings.ini
+  put them in the game's environment, and the launcher would pass them to the next game, where they win over the
+  file. The button is hidden when the file is missing (a dev build). The launcher is single-instance
+  (`win_other_instance`): on Windows a named mutex, and a second one brings the first's window (class
+  `OtogiLauncher`) forward and quits; on Linux an `flock` on `$XDG_RUNTIME_DIR/otogi-xunchain.lock` (close on exec,
+  or the game would inherit it), and the second just quits (Wayland lets no app raise another's window). A start
+  with arguments (an update's `--rebuild`, which overlaps the old launcher) always runs.
+- Settings rows: the launcher's look (`setup/ui/theme.rcss`) and its rows: `logic.formRml` writes the form's markup (chips, toggles,
   steppers, text fields, the resolution chips with Custom), `logic.formValues` sets the values by id (so a change
   keeps the focus) and `logic.formCommand` turns a click into the key and value to save; the launcher's Settings
-  page uses the same three. F10 or Back+Start on any pad toggles it; B / Esc / Close close it (Esc leaves a text
-  field first). While it is open `debug_menu.holdFrame` holds the game (the debug menu's pause path), key presses
-  go only to the page and the guest pad reads neutral. Back+Start is detected in `input.poll` on the merged host
-  pads; from the moment both are down until both are up the guest sees neither, so the combo does not also reach the
-  game. Back does nothing visible in a stage (tested with `RECOMP_PAD_SCRIPT` in m000); Start is the pause menu, so
-  pressing Start well before Back can still open it under the page.
+  page uses the same three. While the menu is open `debug_menu.holdFrame` holds the game (the debug menu's pause
+  path), key presses go only to the menu and the guest pad reads neutral. Back+Start is detected in `input.poll` on
+  the merged host pads; from the moment both are down until both are up the guest sees neither, so the combo does
+  not also reach the game. Back does nothing visible in a stage (tested with `RECOMP_PAD_SCRIPT` in m000); Start is
+  the game's own pause menu, so pressing Start well before Back can still open it under ours.
 - Rows come from `settings.ini` through `setup/logic.zig` (`entries`, `withValue`, the `known` table with labels
   and choices, shared with the launcher; the game imports it as module `logic`). A key the table lacks shows
   as a toggle if its value is 0 or 1, else as a text field (`logic.kindOf`; the launcher too now), so new keys appear
   without code. A change rewrites only its line, `_putenv`s `RECOMP_<KEY>` and, for `known` entries marked `.live`,
   re-applies on the render thread: framerate (`frRate`), vsync (`applyVsync`), window/resolution (`applyWindow`, the
-  Alt+Enter path), draw/fog distance (`cheats.scales_read`), metrics; cam_invert and show_mouse are read from the
-  environment as used. The rest say "applies after restart". The page shows the file's values: an environment
+  Alt+Enter path), draw/fog distance (`cheats.scales_read`), metrics, texture_filter (`gl_hle.tex_filter`); cam_invert and show_mouse are read from the
+  environment as used. The rest say "applies after restart". The menu shows the file's values: an environment
   variable that wins over the file is not shown.
-- Scripted: `set <key> <value>` in `logs\cheat` saves and applies as the page does.
+- Scripted: `set <key> <value>` in `logs\cheat` saves and applies as the menu does.
 
 ## Metrics overlay
 - `metrics` in settings.ini: 0 off, 1 shown frames per second, 2 also the average and worst time between shown frames,

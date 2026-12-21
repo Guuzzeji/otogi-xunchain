@@ -370,3 +370,16 @@ extern "C" bool win_pick_folder(char* buf, int len) {
     }
     return ok;
 }
+
+// Another launcher is open (the game's Quit to launcher starts one): bring its
+// window forward and say so, and this one quits. The mutex lasts as long as
+// this process.
+extern "C" bool win_other_instance() {
+    CreateMutexW(nullptr, FALSE, L"Local\\OtogiXUnchainLauncher");
+    if (GetLastError() != ERROR_ALREADY_EXISTS) return false;
+    if (HWND w = FindWindowW(L"OtogiLauncher", nullptr)) {
+        if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
+        SetForegroundWindow(w);
+    }
+    return true;
+}

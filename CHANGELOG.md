@@ -7,6 +7,18 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ## [Unreleased]
 
+### Added
+- A new pause menu (F10, or Back+Start on a controller) built for controllers and handhelds like the Steam Deck:
+  Resume, Settings, Quit to launcher and Quit to desktop, in big rows down the left with the game still in view.
+  Both quits ask first. Quit to launcher brings back the launcher if it is open, or starts it.
+- Settings in the pause menu are split into Display, Graphics, Controls and Other tabs (LB/RB or Q/E switch).
+  Each setting's description shows at the bottom only while it is selected.
+- Texture filtering setting (Graphics): trilinear, or 4x, 8x or 16x anisotropic, which keeps ground and wall
+  textures sharp into the distance (Discussion #45). Applies at once.
+
+### Changed
+- Opening the launcher while it is already open brings the open one forward instead of starting a second.
+
 ### Fixed
 - Linux: the launcher no longer crashes at "Download Zig and libraries" when started from the Steam Deck's
   desktop (KDE) or another Wayland desktop (issue #49). The game had the same crash waiting for it and is fixed too.

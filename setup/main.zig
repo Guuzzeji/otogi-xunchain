@@ -47,6 +47,7 @@ extern fn ui_clipboard(text: [*:0]const u8) void;
 extern fn win_pick_iso(buf: [*]u8, len: c_int) bool;
 extern fn win_pick_folder(buf: [*]u8, len: c_int) bool;
 extern fn win_open(path: [*:0]const u8) void;
+extern fn win_other_instance() bool;
 extern fn win_gpu_name() [*:0]const u8;
 extern "kernel32" fn GetDiskFreeSpaceExA(dir: [*:0]const u8, avail: *u64, total: ?*u64, free: ?*u64) callconv(.winapi) c_int;
 
@@ -292,6 +293,10 @@ pub fn main(init: std.process.Init) !void {
     env_map = init.environ_map;
     const io = init.io;
     const gpa = init.gpa;
+    // One launcher at a time (the game's Quit to launcher starts one), but an
+    // update's --rebuild starts while the old one is still closing.
+    const args = try init.minimal.args.toSlice(init.arena.allocator());
+    if (win_other_instance() and args.len == 1) return;
     ram_gb = (std.process.totalSystemMemory() catch 0) >> 30;
     var exe_dir: [1024]u8 = undefined;
     const n = std.process.executableDirPath(io, &exe_dir) catch 0;
@@ -330,7 +335,6 @@ pub fn main(init: std.process.Init) !void {
     var u: Ui = .{ .io = io, .gpa = gpa };
     // otogi-xunchain.exe <iso> <output folder>: start building at once.
     // otogi-xunchain.exe --rebuild <output folder>: after an update, rebuild.
-    const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len == 3 and std.mem.eql(u8, args[1], "--rebuild")) {
         _ = try std.fmt.bufPrintSentinel(&out_buf, "{s}", .{args[2]}, 0);
         u.findIso(exe_dir[0..n]);
