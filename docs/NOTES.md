@@ -554,11 +554,14 @@
   game (the working directory; the launcher's `installSelf` puts `otogi-xunchain.exe` /
   `otogi-xunchain-linux-x86_64` there) with `host.startClean`, which drops every `RECOMP_*` variable: settings.ini
   put them in the game's environment, and the launcher would pass them to the next game, where they win over the
-  file. The button is hidden when the file is missing (a dev build). The launcher is single-instance
+  file. On Linux it is `fork`, `setsid` and `execve` with stdin/out/err on /dev/null (posix_spawn would hand it the
+  game's otogi.log as its output). The button is hidden when the file is missing (a dev build). The launcher is single-instance
   (`win_other_instance`): on Windows a named mutex, and a second one brings the first's window (class
   `OtogiLauncher`) forward and quits; on Linux an `flock` on `$XDG_RUNTIME_DIR/otogi-xunchain.lock` (close on exec,
   or the game would inherit it), and the second just quits (Wayland lets no app raise another's window). A start
-  with arguments (an update's `--rebuild`, which overlaps the old launcher) always runs.
+  with arguments (an update's `--rebuild`, which overlaps the old launcher) always runs. Tested on Windows and in
+  WSL: started from the game when none was open, and only the open one left when one was. Without `setsid` the
+  launcher died with the game's session (seen in WSL when its `wsl.exe` ended).
 - Settings rows: the launcher's look (`setup/ui/theme.rcss`) and its rows: `logic.formRml` writes the form's markup (chips, toggles,
   steppers, text fields, the resolution chips with Custom), `logic.formValues` sets the values by id (so a change
   keeps the focus) and `logic.formCommand` turns a click into the key and value to save; the launcher's Settings
