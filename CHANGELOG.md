@@ -15,6 +15,12 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
   Each setting's description shows at the bottom only while it is selected.
 - Texture filtering setting (Graphics): trilinear, or 4x, 8x or 16x anisotropic, which keeps ground and wall
   textures sharp into the distance (Discussion #45). Applies at once.
+- Field of view setting (Graphics): up to 40% wider than the game's in stages (Discussion #40).
+- Camera speed setting (Controls): the camera turns up to 3x as fast, with the right stick or the mouse
+  (Discussion #40).
+- Mouse camera (Controls, on by default): moving the mouse turns the camera, and its buttons attack (left small,
+  right great), lock on (middle), cast a spell and dash (side buttons). The game holds the pointer while no menu is
+  open; F10 lets it go (Discussion #40).
 
 ### Changed
 - Opening the launcher while it is already open brings the open one forward instead of starting a second.

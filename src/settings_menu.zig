@@ -103,7 +103,7 @@ pub fn save(key: []const u8, value: []const u8) void {
     if (eql(u8, key, "draw_distance") or eql(u8, key, "fog_distance")) cheats.scales_read = false;
     if (eql(u8, key, "metrics") or eql(u8, key, "metrics_corner")) metrics = null;
     if (eql(u8, key, "texture_filter")) gl_hle.tex_filter = null;
-    // cam_invert and show_mouse are read from the environment as they are used.
+    // fov, cam_invert, cam_speed, mouse_camera and show_mouse are read from the environment as they are used.
     load();
 }
 
