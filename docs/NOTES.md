@@ -747,9 +747,12 @@
   default target `.{}`, which is the building machine's CPU, so the release carried the GitHub runner's AVX-512.
   Windows never had this: naming `cpu_arch` makes Zig pick the baseline model. Linux is now
   `.{ .cpu_model = .baseline }` (still the host OS and ABI, so the system SDL3/EGL are found): plain x86-64, SSE2,
-  for the launcher and the game the player builds alike, as on Windows; `-Dcpu=native` opts in. The Linux CI and
-  release jobs fail if `objdump` finds a ymm or zmm register in the launcher. Tests and the `xiso`/`pe` tools stay
-  on `b.graph.host` (never shipped).
+  for the launcher and the game the player builds alike, as on Windows; `-Dcpu=native` opts in. CI and the release
+  run `.github/check-baseline.sh` on both launchers: every instruction `objdump` lists, not just ymm/zmm registers
+  (the first check, which an `x86_64_v2` build with 1300-odd SSE4/POPCNT instructions passed). It fails on any VEX or
+  EVEX instruction, AVX-512 mask register, SSE3/SSSE3/SSE4.x/SSE4a, POPCNT, LZCNT, TZCNT, MOVBE, CX16, BMI1/2, ADX,
+  AES, SHA or RDRAND (2026-12-21: 0 in 600k Linux and 621k Windows instructions). Tests and the `xiso`/`pe` tools
+  stay on `b.graph.host` (never shipped).
 - Environment (issue #49, 2026-12-20): the 0.13.1 launcher segfaulted on the Steam Deck (desktop mode) right after
   logging `> zig build --fetch`. Crash stack, mapped from the stripped asset by matching bytes against an unstripped
   rebuild: `worker` > `pipeline` > `Ctx.run` > `std.process.spawn` > `Io.Threaded.spawnPosix` >
