@@ -11,6 +11,8 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 - Linux: the launcher no longer crashes at "Download Zig and libraries" when started from the Steam Deck's
   desktop (KDE) or another Wayland desktop (issue #49). The game had the same crash waiting for it and is fixed too.
 - Linux: the build keeps Zig's downloads in the install's `build` folder, as on Windows, instead of `~/.cache/zig`.
+- Linux: the build no longer needs SDL3, EGL and GL ES development packages. On the Steam Deck (SteamOS) you
+  install nothing: pick the disc and build (issue #49).
 
 ## [0.13.1] - 2026-12-07
 

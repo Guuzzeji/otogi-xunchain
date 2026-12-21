@@ -1468,13 +1468,15 @@ fn pipeline(c: *Ctx) !void {
     // Once game\ is extracted the disc is not needed again (an update rebuilds
     // without it).
     try next(c, 0);
-    // Linux: the game links the system's SDL3, EGL and GL ES (build.zig); without
-    // their headers the compile fails, so say it now, not after the lift.
-    if (!windows) for ([_][]const u8{ "/usr/include/SDL3/SDL.h", "/usr/include/EGL/egl.h", "/usr/include/GLES3/gl3.h" }) |h| {
-        cwd.access(io, h, .{}) catch {
-            fail("{s} is missing: install the SDL3, EGL and GL ES dev packages first (Ubuntu: sudo apt install libsdl3-dev libegl-dev libgles-dev), see the README.", .{h});
+    // Linux: the game links the system's SDL3, EGL and GL ES (build.zig brings
+    // their headers); without them the link fails, so say it now, not after the lift.
+    if (!windows) for ([_][]const u8{ "libSDL3.so", "libEGL.so", "libGLESv2.so" }) |l| {
+        for ([_][]const u8{ "/usr/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib" }) |d| {
+            if (cwd.access(io, c.path("{s}/{s}", .{ d, l }), .{})) |_| break else |_| {}
+        } else {
+            fail("{s} is missing: install SDL3, EGL and GL ES first (Ubuntu: sudo apt install libsdl3-dev libegl-dev libgles-dev), see the README.", .{l});
             return error.MissingLibraries;
-        };
+        }
     };
     const iso_path = std.mem.sliceTo(&iso_buf, 0);
     const extracted = if (cwd.access(io, c.path("{s}\\.stamps\\extract", .{c.work}), .{})) |_| true else |_| false;
