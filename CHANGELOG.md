@@ -14,6 +14,7 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
   - The **Keyboard** tab shows a keyboard with what each key does written on it, and the controls below it.
   - The **Controller** tab shows a controller with what each button does beside it.
   - The key or button of the control you select lights up on the picture.
+  - The pictures grow and shrink with the window, from a small window to full screen.
   - Each tab has its own Reset. Nobody's controls change unless they rebind them.
   - Esc, F1, F10 and Alt cannot be bound, and the pause menu always uses the controller's own buttons, so a bad
     binding cannot lock you out.

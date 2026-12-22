@@ -350,53 +350,57 @@ input.text:placeholder-shown { color: #6a5e4b; }
 
 /* Settings rows */
 .group { margin: 22dp 0 2dp; font-size: 13dp; color: #d4a84b; }
-/* The Controller tab: a drawn pad (logic.padMapRml), its buttons down both
-   sides saying what each plays; the one focused or under the pointer lights
-   up on the pad. */
-/* The Controller tab's picture (logic.padMapRml): callouts down both sides, the pad
-   (art/pad.png, Kenney's Input Prompts, CC0; 52 x 48 units of its drawing from 6, 2,
-   at 6.5dp a unit) in the middle, a .part over each button that lights up with its callout. */
-.padmap { position: relative; height: 416dp; min-width: 800dp; margin: 18dp 0 8dp; }
-.callout { position: absolute; width: 225dp; height: 42dp; line-height: 40dp; margin: 0; padding: 0 10dp; text-align: left; white-space: nowrap; overflow: hidden; font-size: 14dp; }
+/* The pictures (logic.padMapRml, kbMapRml) size everything in em: 10dp at 1x, scaled to
+   the panel by fitPictures (setup/ui_common.h), so they fit any window and screen. */
+.fit { font-size: 10dp; }
+/* The Controller tab's picture: callouts down both sides, the pad (art/pad.png, Kenney's
+   Input Prompts, CC0; 52 x 48 units of its drawing from 6, 2, at 0.65em a unit) in the
+   middle, a .part over each button that lights up with its callout. */
+.padmap { position: relative; width: 80em; height: 41.6em; margin: 1.8em auto 0.8em; }
+.callout { position: absolute; width: 22.5em; height: 4.2em; line-height: 4em; margin: 0; padding: 0 1em; text-align: left; white-space: nowrap; overflow: hidden; font-size: 1em; }
 .callout.l { left: 0; }
 .callout.r { right: 0; }
-.callout .g { display: inline-block; width: 40dp; color: #d4a84b; font-size: 12dp; }
+.callout .g { display: inline-block; width: 3.4em; color: #d4a84b; font-size: 1.2em; }
+.callout .act { font-size: 1.4em; }
 .callout:focus-visible .g { color: #f2cd6e; }
-.pad { position: absolute; left: 50%; margin-left: -169dp; top: 52dp; width: 338dp; height: 312dp; }
-.pad img { position: absolute; left: 0; top: 0; width: 338dp; height: 312dp; image-color: #b3a587; }
-.pad .part { position: absolute; box-sizing: border-box; text-align: center; font-size: 11dp; font-weight: bold; color: #1a1208; border-radius: 10dp 10dp 2dp 2dp; transition: background-color color 0.15s cubic-out; }
-.pad .hole { color: #b3a587; border-radius: 30dp; }
-.pad .p-dpup, .pad .p-dpdown, .pad .p-dpleft, .pad .p-dpright { border-radius: 2dp; }
-.pad .p-a { left: 227.5dp; top: 175.5dp; width: 26dp; height: 26dp; line-height: 26dp; }
-.pad .p-b { left: 253.5dp; top: 149.5dp; width: 26dp; height: 26dp; line-height: 26dp; }
-.pad .p-x { left: 201.5dp; top: 149.5dp; width: 26dp; height: 26dp; line-height: 26dp; }
-.pad .p-y { left: 227.5dp; top: 123.5dp; width: 26dp; height: 26dp; line-height: 26dp; }
-.pad .p-leftstick { left: 71.5dp; top: 130dp; width: 45.5dp; height: 45.5dp; line-height: 45.5dp; }
-.pad .p-rightstick { left: 175.5dp; top: 188.5dp; width: 39dp; height: 39dp; line-height: 39dp; }
-.pad .p-back { left: 140.4dp; top: 157.3dp; width: 13dp; height: 13dp; line-height: 13dp; }
-.pad .p-start { left: 184.6dp; top: 157.3dp; width: 13dp; height: 13dp; line-height: 13dp; }
-.pad .p-dpup { left: 123.5dp; top: 188.5dp; width: 13dp; height: 13dp; }
-.pad .p-dpdown { left: 123.5dp; top: 214.5dp; width: 13dp; height: 13dp; }
-.pad .p-dpleft { left: 110.5dp; top: 201.5dp; width: 13dp; height: 13dp; }
-.pad .p-dpright { left: 136.5dp; top: 201.5dp; width: 13dp; height: 13dp; }
-.pad .p-leftshoulder { left: 32.5dp; top: 53.3dp; width: 91dp; height: 20.8dp; line-height: 20dp; }
-.pad .p-rightshoulder { left: 214.5dp; top: 53.3dp; width: 91dp; height: 20.8dp; line-height: 20dp; }
-.pad .p-lefttrigger { left: 52dp; top: 6.5dp; width: 45.5dp; height: 37.7dp; line-height: 36dp; }
-.pad .p-righttrigger { left: 240.5dp; top: 6.5dp; width: 45.5dp; height: 37.7dp; line-height: 36dp; }
+.pad { position: absolute; left: 50%; margin-left: -16.9em; top: 5.2em; width: 33.8em; height: 31.2em; }
+.pad img { position: absolute; left: 0; top: 0; width: 33.8em; height: 31.2em; image-color: #b3a587; }
+.pad .part { position: absolute; box-sizing: border-box; text-align: center; font-weight: bold; color: #1a1208; border-radius: 1em 1em 0.2em 0.2em; transition: background-color color 0.15s cubic-out; }
+.pad .hole { color: #b3a587; border-radius: 3em; }
+.pad .p-dpup, .pad .p-dpdown, .pad .p-dpleft, .pad .p-dpright { border-radius: 0.2em; }
+.pad .p-a { left: 22.75em; top: 17.55em; width: 2.6em; height: 2.6em; line-height: 2.6em; }
+.pad .p-b { left: 25.35em; top: 14.95em; width: 2.6em; height: 2.6em; line-height: 2.6em; }
+.pad .p-x { left: 20.15em; top: 14.95em; width: 2.6em; height: 2.6em; line-height: 2.6em; }
+.pad .p-y { left: 22.75em; top: 12.35em; width: 2.6em; height: 2.6em; line-height: 2.6em; }
+.pad .p-leftstick { left: 7.15em; top: 13em; width: 4.55em; height: 4.55em; line-height: 4.55em; }
+.pad .p-rightstick { left: 17.55em; top: 18.85em; width: 3.9em; height: 3.9em; line-height: 3.9em; }
+.pad .p-back { left: 14.04em; top: 15.73em; width: 1.3em; height: 1.3em; line-height: 1.3em; }
+.pad .p-start { left: 18.46em; top: 15.73em; width: 1.3em; height: 1.3em; line-height: 1.3em; }
+.pad .p-dpup { left: 12.35em; top: 18.85em; width: 1.3em; height: 1.3em; }
+.pad .p-dpdown { left: 12.35em; top: 21.45em; width: 1.3em; height: 1.3em; }
+.pad .p-dpleft { left: 11.05em; top: 20.15em; width: 1.3em; height: 1.3em; }
+.pad .p-dpright { left: 13.65em; top: 20.15em; width: 1.3em; height: 1.3em; }
+.pad .p-leftshoulder { left: 3.25em; top: 5.33em; width: 9.1em; height: 2.08em; line-height: 2em; }
+.pad .p-rightshoulder { left: 21.45em; top: 5.33em; width: 9.1em; height: 2.08em; line-height: 2em; }
+.pad .p-lefttrigger { left: 5.2em; top: 0.65em; width: 4.55em; height: 3.77em; line-height: 3.6em; }
+.pad .p-righttrigger { left: 24.05em; top: 0.65em; width: 4.55em; height: 3.77em; line-height: 3.6em; }
 #pm-a:focus-visible ~ .pad .p-a, #pm-a:hover ~ .pad .p-a, #pm-b:focus-visible ~ .pad .p-b, #pm-b:hover ~ .pad .p-b, #pm-x:focus-visible ~ .pad .p-x, #pm-x:hover ~ .pad .p-x, #pm-y:focus-visible ~ .pad .p-y, #pm-y:hover ~ .pad .p-y, #pm-leftshoulder:focus-visible ~ .pad .p-leftshoulder, #pm-leftshoulder:hover ~ .pad .p-leftshoulder, #pm-rightshoulder:focus-visible ~ .pad .p-rightshoulder, #pm-rightshoulder:hover ~ .pad .p-rightshoulder, #pm-lefttrigger:focus-visible ~ .pad .p-lefttrigger, #pm-lefttrigger:hover ~ .pad .p-lefttrigger, #pm-righttrigger:focus-visible ~ .pad .p-righttrigger, #pm-righttrigger:hover ~ .pad .p-righttrigger, #pm-dpup:focus-visible ~ .pad .p-dpup, #pm-dpup:hover ~ .pad .p-dpup, #pm-dpdown:focus-visible ~ .pad .p-dpdown, #pm-dpdown:hover ~ .pad .p-dpdown, #pm-dpleft:focus-visible ~ .pad .p-dpleft, #pm-dpleft:hover ~ .pad .p-dpleft, #pm-dpright:focus-visible ~ .pad .p-dpright, #pm-dpright:hover ~ .pad .p-dpright, #pm-start:focus-visible ~ .pad .p-start, #pm-start:hover ~ .pad .p-start, #pm-back:focus-visible ~ .pad .p-back, #pm-back:hover ~ .pad .p-back, #pm-leftstick:focus-visible ~ .pad .p-leftstick, #pm-leftstick:hover ~ .pad .p-leftstick, #pm-rightstick:focus-visible ~ .pad .p-rightstick, #pm-rightstick:hover ~ .pad .p-rightstick { background-color: #f2cd6e; color: #1a1208; }
 
-/* The Keyboard tab's picture (logic.kbMapRml): the keys, each a control has saying
-   which, and the controls under them; a control's key lights up with it (data-c). */
-.kbmap { position: relative; width: 790dp; margin: 18dp 0 8dp; }
+/* The Keyboard tab's picture: the keys, each a control has saying which, and the
+   controls in a list that scrolls under them; a control's key lights up with it
+   (data-light, data-c: fitPictures). */
+.kbmap { position: relative; width: 79em; margin: 1.8em auto 0.8em; }
+.kblist { position: absolute; left: 0; right: 0; bottom: 0; overflow-y: auto; padding: 0.3em 0 0 0.3em; }
 .kbd { position: absolute; left: 0; top: 0; }
-.kc { position: absolute; box-sizing: border-box; padding: 1dp 2dp 0; border: 1dp #3a2d1a; border-bottom-width: 3dp; border-radius: 5dp; background-color: #120d08; color: #8a7b62; font-size: 10dp; white-space: nowrap; transition: background-color border-color color 0.15s cubic-out; }
+.kc { position: absolute; box-sizing: border-box; padding: 0.1em 0.2em 0; border: 1dp #3a2d1a; border-bottom-width: 3dp; border-radius: 0.5em; background-color: #120d08; color: #8a7b62; white-space: nowrap; transition: background-color border-color color 0.15s cubic-out; }
 .kc.off { color: #3e3427; border-color: #221a10; }
-.kc .ka { font-size: 9dp; color: #d4a84b; }
+.kc .ka { font-size: 0.9em; color: #d4a84b; }
 .kc[data-c] { background-color: #2a2015; border-color: #8a6a2e; color: #f2ead8; }
-#kb-key_a:focus-visible ~ .kbd .kc[data-c="key_a"], #kb-key_a:hover ~ .kbd .kc[data-c="key_a"], #kb-key_b:focus-visible ~ .kbd .kc[data-c="key_b"], #kb-key_b:hover ~ .kbd .kc[data-c="key_b"], #kb-key_x:focus-visible ~ .kbd .kc[data-c="key_x"], #kb-key_x:hover ~ .kbd .kc[data-c="key_x"], #kb-key_y:focus-visible ~ .kbd .kc[data-c="key_y"], #kb-key_y:hover ~ .kbd .kc[data-c="key_y"], #kb-key_black:focus-visible ~ .kbd .kc[data-c="key_black"], #kb-key_black:hover ~ .kbd .kc[data-c="key_black"], #kb-key_white:focus-visible ~ .kbd .kc[data-c="key_white"], #kb-key_white:hover ~ .kbd .kc[data-c="key_white"], #kb-key_lt:focus-visible ~ .kbd .kc[data-c="key_lt"], #kb-key_lt:hover ~ .kbd .kc[data-c="key_lt"], #kb-key_rt:focus-visible ~ .kbd .kc[data-c="key_rt"], #kb-key_rt:hover ~ .kbd .kc[data-c="key_rt"], #kb-key_up:focus-visible ~ .kbd .kc[data-c="key_up"], #kb-key_up:hover ~ .kbd .kc[data-c="key_up"], #kb-key_down:focus-visible ~ .kbd .kc[data-c="key_down"], #kb-key_down:hover ~ .kbd .kc[data-c="key_down"], #kb-key_left:focus-visible ~ .kbd .kc[data-c="key_left"], #kb-key_left:hover ~ .kbd .kc[data-c="key_left"], #kb-key_right:focus-visible ~ .kbd .kc[data-c="key_right"], #kb-key_right:hover ~ .kbd .kc[data-c="key_right"], #kb-key_start:focus-visible ~ .kbd .kc[data-c="key_start"], #kb-key_start:hover ~ .kbd .kc[data-c="key_start"], #kb-key_back:focus-visible ~ .kbd .kc[data-c="key_back"], #kb-key_back:hover ~ .kbd .kc[data-c="key_back"], #kb-key_ls:focus-visible ~ .kbd .kc[data-c="key_ls"], #kb-key_ls:hover ~ .kbd .kc[data-c="key_ls"], #kb-key_rs:focus-visible ~ .kbd .kc[data-c="key_rs"], #kb-key_rs:hover ~ .kbd .kc[data-c="key_rs"], #kb-key_ls_up:focus-visible ~ .kbd .kc[data-c="key_ls_up"], #kb-key_ls_up:hover ~ .kbd .kc[data-c="key_ls_up"], #kb-key_ls_down:focus-visible ~ .kbd .kc[data-c="key_ls_down"], #kb-key_ls_down:hover ~ .kbd .kc[data-c="key_ls_down"], #kb-key_ls_left:focus-visible ~ .kbd .kc[data-c="key_ls_left"], #kb-key_ls_left:hover ~ .kbd .kc[data-c="key_ls_left"], #kb-key_ls_right:focus-visible ~ .kbd .kc[data-c="key_ls_right"], #kb-key_ls_right:hover ~ .kbd .kc[data-c="key_ls_right"], #kb-key_rs_up:focus-visible ~ .kbd .kc[data-c="key_rs_up"], #kb-key_rs_up:hover ~ .kbd .kc[data-c="key_rs_up"], #kb-key_rs_down:focus-visible ~ .kbd .kc[data-c="key_rs_down"], #kb-key_rs_down:hover ~ .kbd .kc[data-c="key_rs_down"], #kb-key_rs_left:focus-visible ~ .kbd .kc[data-c="key_rs_left"], #kb-key_rs_left:hover ~ .kbd .kc[data-c="key_rs_left"], #kb-key_rs_right:focus-visible ~ .kbd .kc[data-c="key_rs_right"], #kb-key_rs_right:hover ~ .kbd .kc[data-c="key_rs_right"] { background-color: #f2cd6e; border-color: #fff4d0; color: #1a1208; }
-#kb-key_a:focus-visible ~ .kbd .kc[data-c="key_a"] .ka, #kb-key_a:hover ~ .kbd .kc[data-c="key_a"] .ka, #kb-key_b:focus-visible ~ .kbd .kc[data-c="key_b"] .ka, #kb-key_b:hover ~ .kbd .kc[data-c="key_b"] .ka, #kb-key_x:focus-visible ~ .kbd .kc[data-c="key_x"] .ka, #kb-key_x:hover ~ .kbd .kc[data-c="key_x"] .ka, #kb-key_y:focus-visible ~ .kbd .kc[data-c="key_y"] .ka, #kb-key_y:hover ~ .kbd .kc[data-c="key_y"] .ka, #kb-key_black:focus-visible ~ .kbd .kc[data-c="key_black"] .ka, #kb-key_black:hover ~ .kbd .kc[data-c="key_black"] .ka, #kb-key_white:focus-visible ~ .kbd .kc[data-c="key_white"] .ka, #kb-key_white:hover ~ .kbd .kc[data-c="key_white"] .ka, #kb-key_lt:focus-visible ~ .kbd .kc[data-c="key_lt"] .ka, #kb-key_lt:hover ~ .kbd .kc[data-c="key_lt"] .ka, #kb-key_rt:focus-visible ~ .kbd .kc[data-c="key_rt"] .ka, #kb-key_rt:hover ~ .kbd .kc[data-c="key_rt"] .ka, #kb-key_up:focus-visible ~ .kbd .kc[data-c="key_up"] .ka, #kb-key_up:hover ~ .kbd .kc[data-c="key_up"] .ka, #kb-key_down:focus-visible ~ .kbd .kc[data-c="key_down"] .ka, #kb-key_down:hover ~ .kbd .kc[data-c="key_down"] .ka, #kb-key_left:focus-visible ~ .kbd .kc[data-c="key_left"] .ka, #kb-key_left:hover ~ .kbd .kc[data-c="key_left"] .ka, #kb-key_right:focus-visible ~ .kbd .kc[data-c="key_right"] .ka, #kb-key_right:hover ~ .kbd .kc[data-c="key_right"] .ka, #kb-key_start:focus-visible ~ .kbd .kc[data-c="key_start"] .ka, #kb-key_start:hover ~ .kbd .kc[data-c="key_start"] .ka, #kb-key_back:focus-visible ~ .kbd .kc[data-c="key_back"] .ka, #kb-key_back:hover ~ .kbd .kc[data-c="key_back"] .ka, #kb-key_ls:focus-visible ~ .kbd .kc[data-c="key_ls"] .ka, #kb-key_ls:hover ~ .kbd .kc[data-c="key_ls"] .ka, #kb-key_rs:focus-visible ~ .kbd .kc[data-c="key_rs"] .ka, #kb-key_rs:hover ~ .kbd .kc[data-c="key_rs"] .ka, #kb-key_ls_up:focus-visible ~ .kbd .kc[data-c="key_ls_up"] .ka, #kb-key_ls_up:hover ~ .kbd .kc[data-c="key_ls_up"] .ka, #kb-key_ls_down:focus-visible ~ .kbd .kc[data-c="key_ls_down"] .ka, #kb-key_ls_down:hover ~ .kbd .kc[data-c="key_ls_down"] .ka, #kb-key_ls_left:focus-visible ~ .kbd .kc[data-c="key_ls_left"] .ka, #kb-key_ls_left:hover ~ .kbd .kc[data-c="key_ls_left"] .ka, #kb-key_ls_right:focus-visible ~ .kbd .kc[data-c="key_ls_right"] .ka, #kb-key_ls_right:hover ~ .kbd .kc[data-c="key_ls_right"] .ka, #kb-key_rs_up:focus-visible ~ .kbd .kc[data-c="key_rs_up"] .ka, #kb-key_rs_up:hover ~ .kbd .kc[data-c="key_rs_up"] .ka, #kb-key_rs_down:focus-visible ~ .kbd .kc[data-c="key_rs_down"] .ka, #kb-key_rs_down:hover ~ .kbd .kc[data-c="key_rs_down"] .ka, #kb-key_rs_left:focus-visible ~ .kbd .kc[data-c="key_rs_left"] .ka, #kb-key_rs_left:hover ~ .kbd .kc[data-c="key_rs_left"] .ka, #kb-key_rs_right:focus-visible ~ .kbd .kc[data-c="key_rs_right"] .ka, #kb-key_rs_right:hover ~ .kbd .kc[data-c="key_rs_right"] .ka { color: #1a1208; }
-.kcall { position: absolute; width: 255dp; height: 40dp; line-height: 38dp; margin: 0; padding: 0 10dp; text-align: left; white-space: nowrap; overflow: hidden; font-size: 14dp; }
-.kcall .kv { float: right; color: #d4a84b; font-size: 13dp; }
+.kc.lit { background-color: #f2cd6e; border-color: #fff4d0; color: #1a1208; }
+.kc.lit .ka { color: #1a1208; }
+.kcall { float: left; width: 24.8em; height: 4em; line-height: 3.8em; margin: 0 0.5em 0.6em 0; padding: 0 1em; text-align: left; white-space: nowrap; overflow: hidden; font-size: 1em; }
+.kcall .act { font-size: 1.4em; }
+.kcall .kv { float: right; color: #d4a84b; font-size: 1.3em; }
 .kcall:focus-visible .kv { color: #f2cd6e; }
 .setting { display: flex; flex-direction: row; align-items: center; padding: 14dp 0; border-bottom: 1dp #231a10; }
 .setting .what { flex: 1; min-width: 0; margin-right: 22dp; }

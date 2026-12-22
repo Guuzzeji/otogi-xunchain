@@ -334,8 +334,9 @@ pub fn tabRows(gpa: std.mem.Allocator, es: []const Entry, tab: Tab) ![]Entry {
     var rows: std.ArrayList(Entry) = .empty;
     for (es) |e| if (tabOf(e.key) == tab and !isBinding(e.key)) try rows.append(gpa, e);
     if (es.len == 0) return rows.toOwnedSlice(gpa);
-    for (known) |k| if (k.tab == tab and k.kind == .action) try rows.append(gpa, .{ .key = k.key, .value = "", .help = "" });
+    // The bindings (the tab's picture first, at the top of the page), then Reset.
     for (known) |k| if (k.tab == tab and k.def.len != 0) try rows.append(gpa, .{ .key = k.key, .value = current(es, k.key), .help = "" });
+    for (known) |k| if (k.tab == tab and k.kind == .action) try rows.append(gpa, .{ .key = k.key, .value = "", .help = "" });
     return rows.toOwnedSlice(gpa);
 }
 
@@ -357,18 +358,20 @@ const pad_parts = "<div class=\"pad\"><img src=\"art/pad.png\"/>" ++
     "<div class=\"part hole p-y\">Y</div><div class=\"part hole p-x\">X</div><div class=\"part hole p-b\">B</div><div class=\"part hole p-a\">A</div></div>";
 
 fn padMapRml(w: *std.Io.Writer) !void {
-    try w.writeAll("<div class=\"padmap\">");
+    try w.writeAll("<div class=\"padmap fit\" data-w=\"80\" data-h=\"44\">");
     for (map_cols, [2][]const u8{ "l", "r" }) |col, side| for (col, 0..) |s, i| {
         const n = pad_slots[s][0];
-        try w.print("<div class=\"btn callout {s}\" id=\"pm-{s}\" style=\"top: {d}dp;\" onclick=\"bind:@{s}\"><span class=\"g\">{s}</span><span class=\"act\" id=\"pmt-{s}\"></span></div>", .{ side, n, i * 52, n, pad_slots[s][1], n });
+        try w.print("<div class=\"btn callout {s}\" id=\"pm-{s}\" style=\"top: {d}em;\" onclick=\"bind:@{s}\"><span class=\"g\">{s}</span><span class=\"act\" id=\"pmt-{s}\"></span></div>", .{ side, n, @as(f32, @floatFromInt(i)) * 5.2, n, pad_slots[s][1], n });
     };
     try w.writeAll(pad_parts ++ "</div>");
 }
 
 /// The Keyboard tab's picture: a full keyboard, each key a control has saying
-/// which (Control.short), and the controls below it, each with its key. The
-/// focused control's key lights up: formValues gives the key a `data-c`
-/// attribute naming the control, and theme.rcss matches it to the callout.
+/// which (Control.short), and the controls below it, each with its key, in a
+/// list that scrolls under the keyboard (the map fills the page: data-fill).
+/// The focused control's key lights up: formValues gives the key a `data-c`
+/// attribute naming the control, the callout's `data-light` names it too, and
+/// ui_common.h's fitPictures lights the match.
 /// Rows of keys: x and y of the first key in key widths, then name,
 /// scancode, width (a name "" is a gap). Keys `keys` lacks are drawn dim.
 const Cap = struct { []const u8, u8, f32 };
@@ -383,30 +386,33 @@ const kb_rows = [_]struct { f32, f32, []const Cap }{
     .{ 21.5, 2.25, &.{.{ "+", 87, 1 }} },
     .{ 21.5, 4.25, &.{.{ "Enter", 88, 1 }} },
 };
-const kb_unit = 35; // dp a key width
+const kb_unit = 3.5; // em a key width (theme.rcss: .fit)
 const kb_height: f32 = 6.25 * kb_unit;
+const kb_map_height: f32 = kb_height + 2.4 + 8 * 4.6 + 0.5; // the list's top padding too
 /// The callouts under the keyboard: indexes in `controls`, by column. The
 /// left stick (walk), the right stick (camera); the face and shoulder
 /// buttons; the d-pad, Start, Back and the stick clicks.
 const kb_cols = [3][8]u8{ .{ 16, 17, 18, 19, 20, 21, 22, 23 }, .{ 0, 1, 2, 3, 4, 5, 6, 7 }, .{ 8, 9, 10, 11, 12, 13, 14, 15 } };
 
 fn kbMapRml(w: *std.Io.Writer) !void {
-    try w.print("<div class=\"kbmap\" style=\"height: {d}dp;\">", .{kb_height + 24 + 8 * 46});
-    for (kb_cols, 0..) |col, c| for (col, 0..) |ci, r| {
-        const id = controls[ci].id;
-        try w.print("<div class=\"btn kcall\" id=\"kb-key_{s}\" style=\"left: {d}dp; top: {d}dp;\" onclick=\"bind:key_{s}\"><span class=\"act\">{s}</span><span class=\"kv\" id=\"bind-key_{s}\"></span></div>", .{ id, c * 262, kb_height + 24 + 46 * @as(f32, @floatFromInt(r)), id, controls[ci].label, id });
+    // Sized to show the keyboard and three rows of the list (data-h); as tall
+    // as the whole list where the page has room (data-fill).
+    try w.print("<div class=\"kbmap fit\" data-w=\"79\" data-h=\"{d}\" data-fill=\"{d}\"><div class=\"kblist\" style=\"top: {d}em;\">", .{ kb_height + 2.4 + 3 * 4.6 + 2.6, kb_map_height, kb_height + 2.4 });
+    for (0..8) |r| for (kb_cols) |col| {
+        const id = controls[col[r]].id;
+        try w.print("<div class=\"btn kcall\" id=\"kb-key_{s}\" data-light=\"key_{s}\" onclick=\"bind:key_{s}\"><span class=\"act\">{s}</span><span class=\"kv\" id=\"bind-key_{s}\"></span></div>", .{ id, id, id, controls[col[r]].label, id });
     };
-    try w.writeAll("<div class=\"kbd\">");
+    try w.writeAll("</div><div class=\"kbd\">");
     for (kb_rows) |row| {
         var x = row[0];
         for (row[2]) |cap| {
             defer x += cap[2];
             if (cap[0].len == 0) continue;
             const tall = cap[1] == 87 or cap[1] == 88;
-            try w.print("<div class=\"kc{s}\" id=\"kc-{d}\" style=\"left: {d}dp; top: {d}dp; width: {d}dp; height: {d}dp;\">{f}<div class=\"ka\" id=\"kca-{d}\"/></div>", .{
+            try w.print("<div class=\"kc{s}\" id=\"kc-{d}\" style=\"left: {d}em; top: {d}em; width: {d}em; height: {d}em;\">{f}<div class=\"ka\" id=\"kca-{d}\"/></div>", .{
                 if (keyFor(false, cap[1]) == null) " off" else "", cap[1],
                 x * kb_unit,                                       row[1] * kb_unit,
-                cap[2] * kb_unit - 4,                              @as(f32, if (tall) 2 * kb_unit else kb_unit) - 4,
+                cap[2] * kb_unit - 0.4,                            @as(f32, if (tall) 2 * kb_unit else kb_unit) - 0.4,
                 esc(cap[0]),                                       cap[1],
             });
         }
@@ -1017,7 +1023,8 @@ test "the controller picture binds what a button plays now" {
     try std.testing.expectEqualStrings("key_a", bindKey(&es, "key_a"));
     const rows = try tabRows(std.testing.allocator, &es, .controller);
     defer std.testing.allocator.free(rows);
-    try std.testing.expectEqualStrings("reset_controller", rows[0].key);
+    try std.testing.expectEqualStrings("pad_a", rows[0].key);
+    try std.testing.expectEqualStrings("reset_controller", rows[16].key);
     try std.testing.expectEqual(17, rows.len);
 }
 

@@ -255,6 +255,7 @@ extern "C" bool ui_frame() {
         RmlSDL::InputEventHandler(context, window, e);
     }
     pad();
+    fitPictures(context);
     context->Update();
     glViewport(0, 0, win_w, win_h);
     glClearColor(0, 0, 0, 1);

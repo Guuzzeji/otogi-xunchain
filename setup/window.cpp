@@ -358,6 +358,7 @@ extern "C" bool ui_frame() {
         renderer->SetViewport(win_w, win_h);
         context->SetDimensions({win_w, win_h});
     }
+    fitPictures(context);
     context->Update();
     renderer->Clear(rtv);
     renderer->BeginFrame();

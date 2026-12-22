@@ -241,6 +241,7 @@ extern "C" void ui_frame(int w, int h, float ratio0, float ratio1, int corner, f
         if (!doc[i] || !doc[i]->IsVisible()) continue;
         if (ctx[i]->GetDimensions() != Rml::Vector2i(vw, vh)) ctx[i]->SetDimensions({vw, vh});
         if (ctx[i]->GetDensityIndependentPixelRatio() != ratio[i]) ctx[i]->SetDensityIndependentPixelRatio(ratio[i]);
+        fitPictures(ctx[i]);
         ctx[i]->Update();
         any = true;
     }
