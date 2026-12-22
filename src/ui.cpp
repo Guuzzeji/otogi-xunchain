@@ -207,7 +207,7 @@ extern "C" void ui_bars(const char* id, const float* v, int n, int at, float max
     if (!g) return;
     for (int k = 0; k < g->w; k++) {
         int h = int(Rml::Math::Clamp(v[(at + k) % n] / max, 0.f, 1.f) * graph_h + 0.5f);
-        for (int y = 0; y < graph_h; y++) g->px[y * g->w + k] = y >= graph_h - h ? 0xFF2FA52Fu : 0; // RGBA #2fa52f, row 0 the top
+        for (int y = 0; y < graph_h; y++) g->px[y * g->w + k] = y >= graph_h - h ? 0xFF4BA8D4u : 0; // RGBA #d4a84b, row 0 the top
     }
     g->dirty = true;
 }

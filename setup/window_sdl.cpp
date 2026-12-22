@@ -17,6 +17,15 @@ static char gpu_name[128];
 static Rml::Context* context;
 static Rml::ElementDocument* doc;
 
+// SteamOS's Game Mode (gamescope): fullscreen, no title bar, sized from the
+// screen's height (a Deck's 800 rows are 1 dp each). OTOGI_CONSOLE=1 forces it.
+static bool console;
+static bool isConsole() {
+    const char *o = getenv("OTOGI_CONSOLE"), *g = getenv("SteamGamepadUI"), *d = getenv("XDG_CURRENT_DESKTOP");
+    return (o && *o == '1') || (g && *g == '1') || (d && strcmp(d, "gamescope") == 0);
+}
+static void setDp() { context->SetDensityIndependentPixelRatio(console ? win_h / 800.f : SDL_GetWindowDisplayScale(window)); }
+
 // OTOGI_UI_LOG=<file>: RmlUi's warnings and errors there (bad markup or styles).
 class System : public SystemInterface_SDL {
 public:
@@ -111,6 +120,8 @@ extern "C" bool ui_init(const char* title, int w, int h) {
     SDL_GL_SetSwapInterval(1);
     SDL_SetWindowMinimumSize(window, (int)(880 * scale), (int)(600 * scale));
     SDL_SetWindowHitTest(window, hitTest, nullptr);
+    console = isConsole();
+    if (console) SDL_SetWindowFullscreen(window, true);
     snprintf(gpu_name, sizeof gpu_name, "%s", (const char*)glGetString(GL_RENDERER));
 
     sys = new System(window);
@@ -125,15 +136,17 @@ extern "C" bool ui_init(const char* title, int w, int h) {
     SDL_GetWindowSizeInPixels(window, &win_w, &win_h);
     context = Rml::CreateContext("main", {win_w, win_h});
     if (!context) return false;
-    context->SetDensityIndependentPixelRatio(SDL_GetWindowDisplayScale(window));
+    setDp();
     renderer->SetViewport(win_w, win_h);
     return true;
 }
 
 extern "C" bool ui_load(const char* path) {
     doc = context->LoadDocument(path);
-    if (doc) doc->Show();
-    return doc != nullptr;
+    if (!doc) return false;
+    doc->SetClass("console", console);
+    doc->Show();
+    return true;
 }
 
 // ── Controller: d-pad/stick move focus, A clicks, B is "back", LB/RB switch pages
@@ -167,7 +180,11 @@ static void pad() {
     if (down & DOWN) context->ProcessKeyDown(Rml::Input::KI_DOWN, 0);
     if (down & LEFT) context->ProcessKeyDown(Rml::Input::KI_LEFT, 0);
     if (down & RIGHT) context->ProcessKeyDown(Rml::Input::KI_RIGHT, 0);
-    if ((down & A) && f) f->Click();
+    if ((down & A) && f) {
+        // A text field: Steam's on-screen keyboard, in Game Mode (there is no other).
+        if (console && f->GetTagName() == "input") SDL_OpenURL("steam://open/keyboard");
+        f->Click();
+    }
     if (down & B) ui_event("back", "");
     if (down & LB) ui_event("page-step", "-1");
     if (down & RB) ui_event("page-step", "1");
@@ -189,16 +206,26 @@ extern "C" bool ui_frame() {
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
             win_w = e.window.data1, win_h = e.window.data2;
             renderer->SetViewport(win_w, win_h);
+            setDp();
             break;
-        case SDL_EVENT_KEY_DOWN: // Enter or Space on a focused button clicks it
-            if (e.key.key == SDLK_RETURN || e.key.key == SDLK_SPACE) {
-                Rml::Element* f = context->GetFocusElement();
-                if (f && f->HasAttribute("onclick") && f->GetTagName() != "input") {
-                    f->Click();
-                    continue;
-                }
+        case SDL_EVENT_KEY_DOWN: { // Enter or Space on a focused button clicks it; Esc is back (out of a text field first)
+            Rml::Element* f = context->GetFocusElement();
+            const bool typing = f && f->GetTagName() == "input";
+            if ((e.key.key == SDLK_RETURN || e.key.key == SDLK_SPACE) && f && f->HasAttribute("onclick") && !typing) {
+                f->Click();
+                continue;
+            }
+            if (e.key.key == SDLK_ESCAPE) {
+                if (typing) doc->Focus();
+                else ui_event("back", "");
+                continue;
+            }
+            if ((e.key.key == SDLK_UP || e.key.key == SDLK_DOWN || e.key.key == SDLK_LEFT || e.key.key == SDLK_RIGHT) && (!f || f == doc || f == context->GetRootElement())) {
+                context->ProcessKeyDown(Rml::Input::KI_TAB, 0); // the first move: focus the first control
+                continue;
             }
             break;
+        }
         }
         RmlSDL::InputEventHandler(context, window, e);
     }
@@ -225,6 +252,9 @@ extern "C" bool ui_frame() {
 static Rml::Element* byId(const char* id) { return doc ? doc->GetElementById(id) : nullptr; }
 
 extern "C" void ui_clipboard(const char* text) { sys->SetClipboardText(text); }
+
+// A pad is plugged in: the page shows its buttons.
+extern "C" bool win_pad() { return gamepad != nullptr; }
 
 extern "C" const char* win_gpu_name() { return gpu_name; }
 

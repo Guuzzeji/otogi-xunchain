@@ -107,6 +107,19 @@ pub fn knownSetting(key: []const u8) ?Known {
     return null;
 }
 
+/// The next or the previous of an enum's values, wrapping around: LB / RB
+/// through tabs and pages.
+pub fn cycle(comptime E: type, e: E, forward: bool) E {
+    const n = std.meta.tags(E).len;
+    return @enumFromInt((@as(usize, @intFromEnum(e)) + if (forward) 1 else n - 1) % n);
+}
+
+test cycle {
+    try std.testing.expectEqual(Tab.graphics, cycle(Tab, .display, true));
+    try std.testing.expectEqual(Tab.other, cycle(Tab, .display, false));
+    try std.testing.expectEqual(Tab.display, cycle(Tab, .other, true));
+}
+
 /// The F10 page's tab for a setting; keys the table lacks go under Other.
 pub fn tabOf(key: []const u8) Tab {
     return if (knownSetting(key)) |k| k.tab else .other;
@@ -183,6 +196,61 @@ pub fn formRml(w: *std.Io.Writer, es: []const Entry, modes: []const [12:0]u8, re
             },
         }
         try w.writeAll("</div></div>");
+    }
+}
+
+/// The launcher's icons are Segoe MDL2 Assets code points (Windows only, not ours
+/// to ship). On Linux: Unicode symbols, drawn by a system font that has them all
+/// (fontconfig asked for `icon_charset`, under the MDL2 family name; main.zig).
+/// Every icon in launcher.rml or main.zig needs a line here: the test below checks.
+pub const icon_map = [_][2][]const u8{
+    .{ "&#xE921;", "&#x2500;" }, .{ "&#xE922;", "&#x25A1;" }, .{ "&#xE8BB;", "&#x2715;" }, // minimize, maximize, close
+    .{ "&#xE768;", "&#x25B6;" }, .{ "&#xE896;", "&#x2193;" }, .{ "&#xE713;", "&#x2699;" }, // play, install, settings
+    .{ "&#xE74E;", "&#x25A3;" }, .{ "&#xE789;", "&#x2605;" }, .{ "&#xE897;", "?" }, // saves, what's new, help
+    .{ "&#xEBE8;", "&#x2691;" }, .{ "&#xE8BD;", "&#x2709;" }, .{ "&#xE7FC;", "&#x25C6;" }, // bug, question, game save
+    .{ "&#xE707;", "&#x25C7;" }, .{ "&#xE70E;", "&#x25B4;" }, .{ "&#xE7E8;", "&#x2715;" }, // stage data, version menu, quit
+    .{ "&#xE73E;", "&#x2713;" }, .{ "&#xE783;", "!" }, // done, failed (Install)
+};
+pub const icon_charset = "2500 25a1 2715 25b6 2193 2699 25a3 2605 2691 2709 25c6 25c7 25b4 2713";
+
+/// `s` with each MDL2 icon swapped for its Linux symbol, written to `w`.
+pub fn mapIcons(w: *std.Io.Writer, s: []const u8) !void {
+    var i: usize = 0;
+    while (std.mem.indexOfPos(u8, s, i, "&#xE")) |at| {
+        try w.writeAll(s[i..at]);
+        const m = for (icon_map) |m| (if (std.mem.startsWith(u8, s[at..], m[0])) break m) else [2][]const u8{ "&#xE", "&#xE" };
+        try w.writeAll(m[1]);
+        i = at + m[0].len;
+    }
+    try w.writeAll(s[i..]);
+}
+
+test mapIcons {
+    var buf: [64]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&buf);
+    try mapIcons(&w, "v1<span>&#xE70E;</span>&#xE000;");
+    try std.testing.expectEqualStrings("v1<span>&#x25B4;</span>&#xE000;", w.buffered());
+}
+
+test "every icon in the launcher has a Linux symbol, and the icon font is asked for it" {
+    for ([_][]const u8{ @embedFile("ui/launcher.rml"), @embedFile("main.zig") }) |src| {
+        var i: usize = 0;
+        while (std.mem.indexOfPos(u8, src, i, "&#xE")) |at| : (i = at + 1) {
+            // An icon is &#xEhhh; (the private use area MDL2 draws from).
+            if (at + 8 > src.len or src[at + 7] != ';') continue;
+            const code = src[at .. at + 8];
+            const m = for (icon_map) |m| (if (std.mem.eql(u8, m[0], code)) break m) else {
+                std.debug.print("icon {s} has no line in logic.icon_map: a box on Linux\n", .{code});
+                return error.UnmappedIcon;
+            };
+            if (!std.mem.startsWith(u8, m[1], "&#x")) continue; // plain text, any font has it
+            var hex: [8]u8 = undefined;
+            const want = std.ascii.lowerString(&hex, m[1][3 .. m[1].len - 1]);
+            if (std.mem.indexOf(u8, icon_charset, want) == null) {
+                std.debug.print("symbol {s} for {s} is not in icon_charset: the font picked may lack it\n", .{ m[1], code });
+                return error.SymbolNotInCharset;
+            }
+        }
     }
 }
 

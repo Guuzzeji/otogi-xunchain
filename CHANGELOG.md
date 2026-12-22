@@ -24,8 +24,23 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ### Changed
 - Opening the launcher while it is already open brings the open one forward instead of starting a second.
+- The launcher and the pause menu have a new look taken from the game: gold on black ink, with a crimson PLAY,
+  in place of the Xbox green. Pages, menus and buttons now fade and slide in.
+- The launcher works like the pause menu and suits a controller or a Steam Deck better: its pages are big rows down
+  the left, A opens one and B comes back, and LB/RB switch pages (in Settings, its tabs). Button hints run along the
+  bottom while a controller is connected, and a controller focuses PLAY right away. Settings are split into the
+  pause menu's Display, Graphics, Controls and Other tabs.
+- A new Quit button at the bottom of the launcher's list asks first, and warns if the game is still building.
+- In SteamOS Game Mode the launcher fills the screen without a title bar, scales to the screen, and A on a text
+  field opens Steam's on-screen keyboard.
+- The launcher's Install page has three tabs, so you can always go back: Status (the step and time left while
+  building; "Otogi is installed" when done, with Open folder, Build again and a new Uninstall, which keeps your
+  saves and settings, behind "Manage the install"; or what went wrong, with Try again, Report and the log), Build
+  (your disc, the install folder and the Build button) and Log. Each shows only what it needs.
+- What's new and the release notes on Play can be scrolled with a controller.
 
 ### Fixed
+- Linux: the arrow on the launcher's version button and the icons on the Saves page showed as empty boxes.
 - Linux: the launcher no longer crashes at "Download Zig and libraries" when started from the Steam Deck's
   desktop (KDE) or another Wayland desktop (issue #49). The game had the same crash waiting for it and is fixed too.
 - Linux: the build keeps Zig's downloads in the install's `build` folder, as on Windows, instead of `~/.cache/zig`.

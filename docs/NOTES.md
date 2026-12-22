@@ -679,7 +679,41 @@
   fades out over Raikoh with `mask-image` rather than a black overlay on top. `OTOGI_UI_LOG=<file>` writes RmlUi's
   warnings (bad markup, unknown properties) there.
 - Controller: XInput pad 0 polled each frame; d-pad/stick move focus (`nav: auto`, first press tabs to the first
-  control), A clicks the focused element, B goes to Play, LB/RB switch pages. Enter/Space click a focused button.
+  control; arrow keys too), A clicks the focused element, B is "back", LB/RB switch pages. Enter/Space click a
+  focused button, Esc is "back" (out of a text field first).
+- Pad-first layout (2026-12-21, after the pause menu): the sidebar is the pause menu's list of big rows (`.item`,
+  `nav: vertical`, now in `theme.rcss` with `#tabs` and `#hints`) with Quit at the bottom. Two levels: A on a row opens
+  the page and focuses its first control (`ui_focus_in` in `ui_common.h`, not a text field: that would start
+  typing); B goes from a page back to its row, and from the list asks to quit (`#confirm`, "No" focused, `nav-up`/
+  `nav-down` kept inside it). A mouse click focuses without `:focus-visible` (RmlUi's `Context` mouse path), so
+  `ui_focus_in` moves the focus only when the focus was the pad's or the keyboard's, and a click on a row leaves it.
+  LB/RB inside Settings step its tabs (`logic.cycle`, `logic.tabOf`, as the pause menu), else the pages. Commands are
+  handled before `draw()` shows the page, so focus moves wait for the end of `draw()` (`Ui.focus`). The hint bar
+  shows while `win_pad()` (Windows: XInput pad 0; Linux: an SDL gamepad); the first pad seen focuses the page.
+  Quit during a build calls `stopBuild` first: on Linux the tools would outlive the launcher.
+- Look: gold (#d4a84b, #f2cd6e) on warm ink, crimson only for PLAY, which "breathes" (a background-color
+  animation) while focused. Pages fade and rise in (`animation` on `.page.shown`, so it restarts each time a page
+  is shown); toasts and the version list slide; the tile lifts with a `transform` transition.
+- Install has three tabs, like Settings (mouse, or LB/RB inside the page): Status, Build, Log (`Ui.inst_tab`; class
+  t-status / t-build / t-log on `#page-install`). Status shows the build's state (`Ui.installState`: building, done,
+  failed; class too) and is hidden before any build (setup). When the state changes the tab follows (a build
+  starting or failing shows Status; nothing built shows Build) and the focus goes into the new tab; otherwise the
+  player moves freely, so a stray "Build again..." is one tab away from undone. A failure also shows the log under
+  Status. Building is never stopped by Build: Stop is its own command ("stop"), pressed twice. Done says "go to
+  Play" and hides Open folder, Build again and Uninstall behind "Manage the install" (`Ui.manage`). Uninstall
+  (`removeGame`, on its own thread) deletes only build.zig's installed files, `game\` and `build\`; the launcher,
+  settings.ini, logs and saves stay, and settings.ini keeps the launcher's folder the install folder. The path
+  fields show only on "Type the paths instead".
+- Icons on Linux: `logic.icon_map` swaps each MDL2 code point for a Unicode symbol, at compile time in
+  `launcher.rml` and at run time (`setRml`, which all of main.zig's markup goes through) in markup built in Zig.
+  Before, only `launcher.rml` was swapped, so the version button's arrow and the Saves rows' icons were boxes on
+  Linux. A test in `logic.zig` fails for an icon in `launcher.rml` or `main.zig` without a line in the map, or
+  whose symbol is not in `icon_charset` (what fontconfig is asked to cover). The `ux-review` skill
+  (`.claude/skills/ux-review`) screenshots every page and state on both systems for what a test cannot see.
+- SteamOS Game Mode (`SteamGamepadUI=1` or `XDG_CURRENT_DESKTOP=gamescope`; `OTOGI_CONSOLE=1` forces it, Windows
+  too for a look): the body gets class `console` (no title bar), the SDL window goes fullscreen and dp = height /
+  800, so a Deck is 1 dp a pixel and a 4K TV is 2.7. A on a text field opens `steam://open/keyboard` (untested: the
+  VM has no Game Mode).
 - Settings: `setup/logic.zig` reads `settings.ini` into entries (key, value, the `;` lines above it as help) and
   rewrites one line on a change (`withValue`), keeping everything else. Known keys get chips, toggles or a stepper.
   The fullscreen resolution lists the primary display's modes (`EnumDisplaySettingsW`, 1280x720 and up, largest

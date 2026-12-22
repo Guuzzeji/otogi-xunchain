@@ -96,6 +96,38 @@ extern "C" void ui_class(const char* id, const char* cls, bool on) {
         if (el->IsClassSet(cls) != on) el->SetClass(cls, on);
 }
 
+// ── Focus for a pad: into a page, back to a list ─────────────────────────
+// The first control in `el`, not a text field (that would start typing).
+static Rml::Element* firstTabbable(Rml::Element* el) {
+    if (el->GetComputedValues().display() == Rml::Style::Display::None) return nullptr;
+    if (el->GetComputedValues().tab_index() == Rml::Style::TabIndex::Auto && !el->IsPseudoClassSet("disabled") && el->GetTagName() != "input") return el;
+    for (int i = 0; i < el->GetNumChildren(); i++)
+        if (Rml::Element* t = firstTabbable(el->GetChild(i))) return t;
+    return nullptr;
+}
+
+// Focus the first control in element `id` (or it, if it is one), with the
+// focus ring; laid out first, as it may have just been shown. Unless `force`,
+// only if the focus is the pad's or the keyboard's: a mouse click leaves it.
+extern "C" void ui_focus_in(const char* id, bool force) {
+    Rml::Element* el = byId(id);
+    if (!el) return;
+    Rml::Context* c = el->GetContext();
+    Rml::Element* f = c->GetFocusElement();
+    if (!force && !(f && f->IsPseudoClassSet("focus-visible"))) return;
+    c->Update();
+    if (Rml::Element* t = firstTabbable(el)) t->Focus(true);
+}
+
+// The focus is element `id` or inside it.
+extern "C" bool ui_focus_within(const char* id) {
+    Rml::Element* el = byId(id);
+    if (!el) return false;
+    for (Rml::Element* f = el->GetContext()->GetFocusElement(); f; f = f->GetParentNode())
+        if (f == el) return true;
+    return false;
+}
+
 // A form control's value, unless the player is typing in it.
 extern "C" void ui_value(const char* id, const char* value) {
     Rml::Element* el = byId(id);

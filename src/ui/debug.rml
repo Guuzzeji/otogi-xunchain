@@ -4,8 +4,8 @@
 	<link type="text/rcss" href="theme.rcss"/>
 	<style>
 		/* A window over the game: drag its title bar. src/debug_menu.zig fills it. */
-		body { position: absolute; left: 20dp; top: 20dp; width: 640dp; height: 86%; font-size: 13dp; background-color: #0a1108f0; border: 1dp #2e4a24; border-radius: 4dp; }
-		#bar { flex: 0 0 auto; display: flex; flex-direction: row; align-items: center; height: 30dp; padding-left: 12dp; background-color: #107c10; color: #fff; font-weight: bold; cursor: move; }
+		body { position: absolute; left: 20dp; top: 20dp; width: 640dp; height: 86%; font-size: 13dp; background-color: #0d0a07f0; border: 1dp #3a2d1b; border-radius: 4dp; }
+		#bar { flex: 0 0 auto; display: flex; flex-direction: row; align-items: center; height: 30dp; padding-left: 12dp; background-color: #3a2a12; color: #f5e3b5; font-weight: bold; cursor: move; }
 		#bar .grow { flex: 1; }
 		#bar .x { width: 36dp; text-align: center; cursor: pointer; }
 		#bar .x:hover { background-color: #c42b1c; }
@@ -26,7 +26,7 @@
 		.stepper .val { width: 52dp; }
 		.stepper span { width: 100dp; }
 		/* Bar graphs: textures src/ui.cpp's ui_bars draws. */
-		.graph { height: 56dp; margin-top: 6dp; background-color: #030502; border: 1dp #1a2b14; }
+		.graph { height: 56dp; margin-top: 6dp; background-color: #050403; border: 1dp #241b10; }
 		#g-work { decorator: image(graph:g-work); }
 		#g-draw { decorator: image(graph:g-draw); }
 		.mono { white-space: pre; }

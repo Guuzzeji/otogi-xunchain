@@ -5,7 +5,6 @@
 </head>
 <body>
 	<div id="titlebar">
-		<span class="mark">御伽</span>
 		<span class="name">OTOGI XUNCHAIN</span>
 		<span class="ver" id="title-ver"></span>
 		<div class="grow"></div>
@@ -15,18 +14,20 @@
 	</div>
 
 	<div id="main">
+		<!-- The pause menu's list (src/ui/settings.rml): A opens a page, B comes back here. -->
 		<div id="sidebar">
-			<div class="navitem on" id="nav-play" onclick="page" value="play"><span class="icon">&#xE768;</span><span class="label">Play</span></div>
-			<div class="navitem" id="nav-install" onclick="page" value="install"><span class="icon">&#xE896;</span><span class="label">Install</span></div>
-			<div class="navitem" id="nav-settings" onclick="page" value="settings"><span class="icon">&#xE713;</span><span class="label">Settings</span></div>
-			<div class="navitem" id="nav-saves" onclick="page" value="saves"><span class="icon">&#xE74E;</span><span class="label">Saves</span></div>
-			<div class="navitem" id="nav-news" onclick="page" value="news"><span class="icon">&#xE789;</span><span class="label">What's new</span><span class="badge" id="news-badge">NEW</span></div>
-			<div class="navitem" id="nav-help" onclick="page" value="help"><span class="icon">&#xE897;</span><span class="label">Help &amp; logs</span></div>
+			<div id="head"><span class="mark">御伽</span><span class="title">Otogi</span></div>
+			<div class="item on" id="nav-play" onclick="page" value="play"><span class="icon">&#xE768;</span>Play</div>
+			<div class="item" id="nav-install" onclick="page" value="install"><span class="icon">&#xE896;</span>Install</div>
+			<div class="item" id="nav-settings" onclick="page" value="settings"><span class="icon">&#xE713;</span>Settings</div>
+			<div class="item" id="nav-saves" onclick="page" value="saves"><span class="icon">&#xE74E;</span>Saves</div>
+			<div class="item" id="nav-news" onclick="page" value="news"><span class="icon">&#xE789;</span>What's new<span class="badge" id="news-badge">NEW</span></div>
+			<div class="item" id="nav-help" onclick="page" value="help"><span class="icon">&#xE897;</span>Help &amp; logs</div>
 			<div class="grow"></div>
+			<div class="item quit" id="nav-quit" onclick="quit-ask"><span class="icon">&#xE7E8;</span>Quit</div>
 			<div class="foot">
 				<p id="foot-ver"></p>
 				<p id="foot-gpu"></p>
-				<p>Controller: LB / RB switch pages</p>
 			</div>
 		</div>
 
@@ -82,57 +83,68 @@
 			</div>
 
 			<!-- Install -->
-			<div class="page" id="page-install">
-				<h1>Install</h1>
-				<div class="lede">Builds the game from your own disc: extracts it, translates the Xbox code to C and compiles it for your PC.</div>
-				<div class="cols">
-					<div class="col">
-						<div class="card">
-							<h3>Your disc image</h3>
-							<div class="muted small">An ISO (redump or XISO) of your own Otogi: Myth of Demons (USA) disc, or the folder of its files: pick the default.xbe in it.</div>
-							<div class="gap"></div>
-							<div class="row">
-								<input class="text grow" type="text" id="iso" onchange="iso" placeholder="The path of your .iso"/>
-								<div class="btn" onclick="pick-iso">Browse</div>
+			<!-- Install: three tabs (class t-status, t-build or t-log on the page) and the
+			     build's state (class setup, building, done or failed; main.zig drawInstall),
+			     showing only what that state needs. A failure shows its log under Status. -->
+			<div class="page setup" id="page-install">
+				<div class="inst">
+					<h1 id="inst-title">Install</h1>
+					<div class="lede" id="inst-lede"></div>
+					<div class="tabs">
+						<div class="tab" id="itab-status" onclick="itab" value="status">Status</div>
+						<div class="tab" id="itab-build" onclick="itab" value="build">Build</div>
+						<div class="tab" id="itab-log" onclick="itab" value="log">Log</div>
+					</div>
+
+					<div class="show-setup">
+						<div class="card pick" id="disc-card">
+							<span class="icon state" id="disc-icon"></span>
+							<div class="what">
+								<div class="kicker">YOUR DISC IMAGE</div>
+								<div class="name" id="iso-name"></div>
+								<div class="small" id="iso-status"></div>
 							</div>
-							<div class="gap"></div>
-							<div class="small" id="iso-status"></div>
+							<div class="btn primary" id="iso-btn" onclick="pick-iso">Choose&#x2026;</div>
 						</div>
-						<div class="card">
-							<h3>Install folder</h3>
-							<div class="muted small">The game goes here. Nothing is installed anywhere else.</div>
-							<div class="gap"></div>
-							<div class="row">
-								<input class="text grow" type="text" id="out" onchange="out"/>
-								<div class="btn" onclick="pick-out">Browse</div>
+						<div class="card pick quiet">
+							<div class="what">
+								<div class="kicker">INSTALL FOLDER</div>
+								<div class="path-line" id="out-path"></div>
+								<div class="small" id="out-status"></div>
 							</div>
-							<div class="gap"></div>
-							<div class="small" id="out-status"></div>
+							<div class="btn" onclick="pick-out">Change&#x2026;</div>
+						</div>
+						<div class="typed">
+							<input class="text" type="text" id="iso" onchange="iso" placeholder="The disc image's path: an .iso, or a default.xbe"/>
+							<input class="text" type="text" id="out" onchange="out" placeholder="The install folder's path"/>
 						</div>
 						<div class="play wide" id="build" onclick="build">BUILD THE GAME</div>
-						<div class="muted small" id="eta" style="text-align: center; margin-top: 8dp;"></div>
-						<div class="gap"></div>
-						<div class="card">
-							<h3>Progress</h3>
-							<div class="small" id="progress-label"></div>
-							<progress id="progress" value="0"></progress>
-							<div class="steps" id="steps"></div>
-							<div id="build-result"></div>
+						<div class="foot-links">
+							<span class="muted small" id="eta"></span>
+							<div class="link" id="type-btn" onclick="type-paths">Type the paths instead</div>
 						</div>
 					</div>
-					<div class="col fill">
-						<div class="card">
-							<h3>Log</h3>
-							<div class="row">
-								<div class="btn" onclick="copy-log">Copy log</div>
-								<div class="btn" onclick="open-log">Open log file</div>
-								<div class="muted small grow" id="copied">Send this with any problem report.</div>
-							</div>
-							<div class="gap"></div>
-							<div class="muted small" id="sysline"></div>
-							<div class="gap"></div>
-							<div id="log" class="follow"></div>
+
+					<div class="card show-run" id="run-card">
+						<div class="now" id="progress-label"></div>
+						<progress id="progress" value="0"></progress>
+						<div class="steps" id="steps"></div>
+						<div id="build-result"></div>
+						<div class="row actions">
+							<div class="btn" id="stop" onclick="stop">Stop the build</div>
 						</div>
+					</div>
+
+					<div class="card show-log">
+						<div class="row">
+							<h3 class="grow flush">Log</h3>
+							<div class="btn" onclick="copy-log">Copy</div>
+							<div class="btn" onclick="open-log">Open file</div>
+						</div>
+						<div class="muted small" id="copied">Send this with any problem report.</div>
+						<div class="muted small" id="sysline"></div>
+						<div class="gap"></div>
+						<div id="log" class="follow"></div>
 					</div>
 				</div>
 			</div>
@@ -147,6 +159,13 @@
 						<div class="btn" onclick="open-settings">Open file</div>
 					</div>
 					<div class="gap"></div>
+					<!-- The pause menu's tabs: LB / RB, or a click; not focusable, so up and down stay on the rows. -->
+					<div id="tabs">
+						<div class="tab" id="tab-display" onclick="tab" value="display">Display</div>
+						<div class="tab" id="tab-graphics" onclick="tab" value="graphics">Graphics</div>
+						<div class="tab" id="tab-controls" onclick="tab" value="controls">Controls</div>
+						<div class="tab" id="tab-other" onclick="tab" value="other">Other</div>
+					</div>
 					<div id="settings-list"></div>
 				</div>
 			</div>
@@ -224,6 +243,15 @@
 			</div>
 		</div>
 		<div id="toast"></div>
+		<!-- A question (Quit, Uninstall), as the pause menu asks it, over everything; "No" has the focus. -->
+		<div id="confirm" class="hidden">
+			<div class="box">
+				<div id="ask"></div>
+				<div class="item" id="b-no" onclick="back">No, stay</div>
+				<div class="item quit" id="b-yes" onclick="yes">Yes, quit</div>
+			</div>
+		</div>
 	</div>
+	<div id="hints" class="hidden"></div>
 </body>
 </rml>
