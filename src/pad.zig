@@ -77,3 +77,44 @@ test merge {
     try std.testing.expectEqual(-20000, m.axes[0]);
     try std.testing.expectEqual(-32768, m.axes[3]);
 }
+
+/// Slot i of `slots` is what plays control i (analog 0..7, then the button
+/// bits, as in Pad): p with each control taken from its slot (settings.ini
+/// pad_*, logic.pad_slots). A trigger on a button is pressed past a quarter;
+/// the sticks stay.
+pub fn remap(p: Pad, slots: *const [16]u8) Pad {
+    var out = p;
+    out.buttons = 0;
+    out.analog = @splat(0);
+    const down = slotsDown(p);
+    for (slots, 0..) |s, c| {
+        const v: u8 = if (s < 8) p.analog[s] else if (down >> @intCast(s) & 1 != 0) 255 else 0;
+        if (c < 8) out.analog[c] = v else if (v >= 64) out.buttons |= @as(u16, 1) << @intCast(c - 8);
+    }
+    return out;
+}
+
+/// The slots held, a bit each: for catching the next button.
+pub fn slotsDown(p: Pad) u16 {
+    var m: u16 = p.buttons & 0xFF;
+    m <<= 8;
+    for (p.analog, 0..) |a, i| m |= @as(u16, @intFromBool(a >= 64)) << @intCast(i);
+    return m;
+}
+
+test remap {
+    const same: [16]u8 = .{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+    const p: Pad = .{ .buttons = 0x11, .analog = .{ 255, 0, 0, 0, 0, 0, 200, 0 }, .axes = .{ 5, 0, 0, 0 } };
+    try std.testing.expectEqual(p, remap(p, &same));
+    // Start plays A, LT plays the d-pad down, B is played by Start.
+    var s = same;
+    s[12] = 0; // Start <- A
+    s[9] = 6; // d-pad down <- LT
+    s[1] = 12; // B <- Start
+    const r = remap(p, &s);
+    try std.testing.expectEqual(0x13, r.buttons & 0xFF);
+    try std.testing.expectEqual(255, r.analog[1]);
+    try std.testing.expectEqual(255, r.analog[0]);
+    try std.testing.expectEqual(5, r.axes[0]);
+    try std.testing.expectEqual(0x0100 | 0x0040 | 0x1000, slotsDown(p) & 0x1140);
+}

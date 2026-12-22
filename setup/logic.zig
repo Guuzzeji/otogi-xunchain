@@ -67,17 +67,19 @@ pub fn withValue(gpa: std.mem.Allocator, text: []const u8, key: []const u8, valu
 
 /// Settings the forms know (the launcher's, the game's F10 page): a label and
 /// proper controls. Others get a text field (in the game, a toggle if 0 or 1).
+pub const Opt = struct { v: []const u8, label: []const u8 };
 pub const Known = struct {
     key: []const u8,
     label: []const u8,
-    kind: enum { chips, toggle, stepper, text, resolution },
-    opts: []const struct { v: []const u8, label: []const u8 } = &.{},
+    kind: enum { chips, toggle, stepper, text, resolution, bind, action },
+    opts: []const Opt = &.{},
+    def: []const u8 = "", // a control binding's default (key_*, pad_*, mouse_*); "" for the rest
     summary: bool = false, // on the launcher's Play page Settings tile
     live: bool = false, // the game's F10 page applies it at once (src/settings_menu.zig)
     tab: Tab = .other, // the game's F10 page shows one tab at a time
 };
 pub const Tab = enum { display, graphics, controls, other };
-pub const known = [_]Known{
+const base_known = [_]Known{
     .{ .key = "window", .label = "Window mode", .kind = .chips, .summary = true, .live = true, .opts = &.{ .{ .v = "0", .label = "Window" }, .{ .v = "1", .label = "Borderless" }, .{ .v = "2", .label = "Fullscreen" } }, .tab = .display },
     .{ .key = "resolution", .label = "Fullscreen resolution", .kind = .resolution, .live = true, .tab = .display },
     .{ .key = "scale", .label = "Internal resolution", .kind = .chips, .summary = true, .opts = &.{ .{ .v = "1", .label = "1x (640x480)" }, .{ .v = "2", .label = "2x" }, .{ .v = "3", .label = "3x" }, .{ .v = "4", .label = "4x" } }, .tab = .display },
@@ -100,6 +102,246 @@ pub const known = [_]Known{
     .{ .key = "debug_menu", .label = "Debug menu at start (F1)", .kind = .toggle },
     .{ .key = "log", .label = "Write otogi.log", .kind = .toggle },
 };
+// ── Control bindings: settings.ini key_*, pad_* and mouse_* lines ──────────
+// One line per Xbox control and device. key_<id> is a key's name (`keys`),
+// pad_<id> the pad button that plays the control (`pad_slots`), mouse_<button>
+// the control (an id) that mouse button plays. Empty or missing = the default,
+// which is the map the game always had.
+
+pub const Control = struct { id: []const u8, label: []const u8, key: []const u8, vk: u8 };
+/// The first 16 are the pad's order (pad.Pad: analog A B X Y Black White LT RT, then
+/// the button bits). `key` is the default key; `vk` the Windows key code the
+/// toolkit's key map (xboxrecomp input/keyboard.c) names for the control.
+pub const controls = [_]Control{
+    .{ .id = "a", .label = "Jump (A)", .key = "Z", .vk = 'Z' },
+    .{ .id = "b", .label = "Small attack (B)", .key = "X", .vk = 'X' },
+    .{ .id = "x", .label = "Spell (X)", .key = "C", .vk = 'C' },
+    .{ .id = "y", .label = "Great attack (Y)", .key = "V", .vk = 'V' },
+    .{ .id = "black", .label = "Black (lock-on)", .key = "E", .vk = 'E' },
+    .{ .id = "white", .label = "White (dash)", .key = "Q", .vk = 'Q' },
+    .{ .id = "lt", .label = "Left trigger (lock-on)", .key = "1", .vk = '1' },
+    .{ .id = "rt", .label = "Right trigger (dash)", .key = "3", .vk = '3' },
+    .{ .id = "up", .label = "D-pad up", .key = "Up", .vk = 0x26 },
+    .{ .id = "down", .label = "D-pad down", .key = "Down", .vk = 0x28 },
+    .{ .id = "left", .label = "D-pad left", .key = "Left", .vk = 0x25 },
+    .{ .id = "right", .label = "D-pad right", .key = "Right", .vk = 0x27 },
+    .{ .id = "start", .label = "Start (game menu)", .key = "Return", .vk = 0x0D },
+    .{ .id = "back", .label = "Back", .key = "Backspace", .vk = 0x08 },
+    .{ .id = "ls", .label = "Left stick click", .key = "Left Shift", .vk = 0x10 },
+    .{ .id = "rs", .label = "Right stick click", .key = "Left Ctrl", .vk = 0x11 },
+    .{ .id = "ls_up", .label = "Left stick up", .key = "W", .vk = 'W' },
+    .{ .id = "ls_down", .label = "Left stick down", .key = "S", .vk = 'S' },
+    .{ .id = "ls_left", .label = "Left stick left", .key = "A", .vk = 'A' },
+    .{ .id = "ls_right", .label = "Left stick right", .key = "D", .vk = 'D' },
+    .{ .id = "rs_up", .label = "Right stick up", .key = "I", .vk = 'I' },
+    .{ .id = "rs_down", .label = "Right stick down", .key = "K", .vk = 'K' },
+    .{ .id = "rs_left", .label = "Right stick left", .key = "J", .vk = 'J' },
+    .{ .id = "rs_right", .label = "Right stick right", .key = "L", .vk = 'L' },
+};
+
+/// The pad buttons a control can be bound to, in the order of pad.Pad's slots
+/// (analog 0..7, then the button bits): SDL's button name, a label. By place:
+/// "a" is the bottom face button on every pad.
+pub const pad_slots = [16][2][]const u8{
+    .{ "a", "A" },             .{ "b", "B" },               .{ "x", "X" },                        .{ "y", "Y" },
+    .{ "leftshoulder", "LB" }, .{ "rightshoulder", "RB" },  .{ "lefttrigger", "LT" },             .{ "righttrigger", "RT" },
+    .{ "dpup", "D-pad up" },   .{ "dpdown", "D-pad down" }, .{ "dpleft", "D-pad left" },          .{ "dpright", "D-pad right" },
+    .{ "start", "Start" },     .{ "back", "Back" },         .{ "leftstick", "Left stick click" }, .{ "rightstick", "Right stick click" },
+};
+
+pub fn padSlot(name: []const u8) ?u8 {
+    for (pad_slots, 0..) |s, i| if (std.mem.eql(u8, s[0], name)) return @intCast(i);
+    return null;
+}
+
+/// Mouse buttons in input.zig's order, and the control each plays by default.
+pub const mouse = [5][3][]const u8{
+    .{ "mouse_left", "Left button", "b" },
+    .{ "mouse_middle", "Middle button", "lt" },
+    .{ "mouse_right", "Right button", "y" },
+    .{ "mouse_side1", "Side button 1", "x" },
+    .{ "mouse_side2", "Side button 2", "rt" },
+};
+
+/// A key a control can be bound to. `sc` is SDL's scancode (USB usage numbers,
+/// stable), `vk` the Windows key code the Win32 launcher sees. Left out on
+/// purpose, so they cannot be bound: ";" (a comment in settings.ini), Esc (cancels, goes back), F1 and F10 (the
+/// debug and pause menus), and Alt (Alt+Enter switches window mode).
+const Key = struct { name: []const u8, sc: u8, vk: u8 };
+const keys = blk: {
+    const more = [_]Key{
+        .{ .name = "Return", .sc = 40, .vk = 0x0D },      .{ .name = "Space", .sc = 44, .vk = 0x20 },
+        .{ .name = "Tab", .sc = 43, .vk = 0x09 },         .{ .name = "Backspace", .sc = 42, .vk = 0x08 },
+        .{ .name = "Insert", .sc = 73, .vk = 0x2D },      .{ .name = "Delete", .sc = 76, .vk = 0x2E },
+        .{ .name = "Home", .sc = 74, .vk = 0x24 },        .{ .name = "End", .sc = 77, .vk = 0x23 },
+        .{ .name = "PageUp", .sc = 75, .vk = 0x21 },      .{ .name = "PageDown", .sc = 78, .vk = 0x22 },
+        .{ .name = "Right", .sc = 79, .vk = 0x27 },       .{ .name = "Left", .sc = 80, .vk = 0x25 },
+        .{ .name = "Down", .sc = 81, .vk = 0x28 },        .{ .name = "Up", .sc = 82, .vk = 0x26 },
+        .{ .name = "Left Shift", .sc = 225, .vk = 0xA0 }, .{ .name = "Right Shift", .sc = 229, .vk = 0xA1 },
+        .{ .name = "Left Ctrl", .sc = 224, .vk = 0xA2 },  .{ .name = "Right Ctrl", .sc = 228, .vk = 0xA3 },
+        .{ .name = "Caps Lock", .sc = 57, .vk = 0x14 },   .{ .name = "-", .sc = 45, .vk = 0xBD },
+        .{ .name = "=", .sc = 46, .vk = 0xBB },           .{ .name = "[", .sc = 47, .vk = 0xDB },
+        .{ .name = "]", .sc = 48, .vk = 0xDD },           .{ .name = "\\", .sc = 49, .vk = 0xDC },
+        .{ .name = "'", .sc = 52, .vk = 0xDE },           .{ .name = "`", .sc = 53, .vk = 0xC0 },
+        .{ .name = ",", .sc = 54, .vk = 0xBC },           .{ .name = ".", .sc = 55, .vk = 0xBE },
+        .{ .name = "/", .sc = 56, .vk = 0xBF },           .{ .name = "F2", .sc = 59, .vk = 0x71 },
+        .{ .name = "F3", .sc = 60, .vk = 0x72 },          .{ .name = "F4", .sc = 61, .vk = 0x73 },
+        .{ .name = "F5", .sc = 62, .vk = 0x74 },          .{ .name = "F6", .sc = 63, .vk = 0x75 },
+        .{ .name = "F7", .sc = 64, .vk = 0x76 },          .{ .name = "F8", .sc = 65, .vk = 0x77 },
+        .{ .name = "F9", .sc = 66, .vk = 0x78 },          .{ .name = "F11", .sc = 68, .vk = 0x7A },
+        .{ .name = "F12", .sc = 69, .vk = 0x7B },         .{ .name = "Keypad /", .sc = 84, .vk = 0x6F },
+        .{ .name = "Keypad *", .sc = 85, .vk = 0x6A },    .{ .name = "Keypad -", .sc = 86, .vk = 0x6D },
+        .{ .name = "Keypad +", .sc = 87, .vk = 0x6B },
+    };
+    const kp = [10][]const u8{ "Keypad 0", "Keypad 1", "Keypad 2", "Keypad 3", "Keypad 4", "Keypad 5", "Keypad 6", "Keypad 7", "Keypad 8", "Keypad 9" };
+    var t: [26 + 10 + 10 + more.len]Key = undefined;
+    for (0..26) |i| t[i] = .{ .name = &[_]u8{'A' + i}, .sc = 4 + i, .vk = 'A' + i };
+    for (0..9) |i| t[26 + i] = .{ .name = &[_]u8{'1' + i}, .sc = 30 + i, .vk = '1' + i };
+    t[35] = .{ .name = "0", .sc = 39, .vk = '0' };
+    for (0..10) |i| t[36 + i] = .{ .name = kp[i], .sc = if (i == 0) 98 else 88 + i, .vk = 0x60 + i };
+    for (more, 0..) |k, i| t[46 + i] = k;
+    break :blk t;
+};
+
+pub fn keyScancode(name: []const u8) ?u8 {
+    for (keys) |k| if (std.mem.eql(u8, k.name, name)) return k.sc;
+    return null;
+}
+
+/// The key `captured` caught, by scancode (SDL) or Windows key code.
+fn keyFor(by_vk: bool, n: u32) ?Key {
+    for (keys) |k| if (n == (if (by_vk) k.vk else k.sc)) return k;
+    return null;
+}
+
+/// The keys that played before there were bindings and still do while their
+/// control is on its default key: keypad 8 4 2 6 walk, the right Shift and
+/// Ctrl click the sticks. Scancode, control (index in `controls`), Windows key
+/// code: their own, so they do not clash with the bound key's.
+const extras = [_][3]u8{ .{ 96, 16, 0x68 }, .{ 90, 17, 0x62 }, .{ 92, 18, 0x64 }, .{ 94, 19, 0x66 }, .{ 229, 14, 0x10 }, .{ 228, 15, 0x11 } };
+
+/// What each scancode presses for the key names bound to `controls` (empty =
+/// the default): the Windows key code the toolkit's map has for that control, or
+/// 0 for nothing. An unknown name leaves its control without a key.
+pub fn keyTable(names: *const [controls.len][]const u8) [256]u8 {
+    var t: [256]u8 = @splat(0);
+    for (controls, names) |c, n| {
+        if (keyScancode(if (n.len == 0) c.key else n)) |sc| t[sc] = c.vk;
+    }
+    for (extras) |x| {
+        const n = names[x[1]];
+        if (t[x[0]] == 0 and (n.len == 0 or std.mem.eql(u8, n, controls[x[1]].key))) t[x[0]] = x[2];
+    }
+    return t;
+}
+
+const mouse_opts = blk: {
+    var o: [8]Opt = undefined;
+    const short = [8][]const u8{ "A", "B", "X", "Y", "Black", "White", "LT", "RT" };
+    for (0..8) |i| o[i] = .{ .v = controls[i].id, .label = short[i] };
+    break :blk o;
+};
+
+fn bindingKnown() [controls.len + 16 + mouse.len]Known {
+    var out: [controls.len + 16 + mouse.len]Known = undefined;
+    for (controls, 0..) |c, i| out[i] = .{ .key = "key_" ++ c.id, .label = c.label, .kind = .bind, .def = c.key, .live = true, .tab = .controls };
+    for (controls[0..16], 0..) |c, i| out[controls.len + i] = .{ .key = "pad_" ++ c.id, .label = c.label, .kind = .bind, .def = pad_slots[i][0], .live = true, .tab = .controls };
+    for (mouse, 0..) |m, i| out[controls.len + 16 + i] = .{ .key = m[0], .label = m[1], .kind = .chips, .opts = &mouse_opts, .def = m[2], .live = true, .tab = .controls };
+    return out;
+}
+const binding_known = blk: {
+    @setEvalBranchQuota(10000);
+    break :blk bindingKnown();
+};
+
+pub const known = base_known ++ binding_known ++ [_]Known{
+    .{ .key = "reset_controls", .label = "Reset controls to default", .kind = .action, .tab = .controls },
+};
+
+pub fn isBinding(key: []const u8) bool {
+    return if (knownSetting(key)) |k| k.def.len != 0 else false;
+}
+
+/// A binding's value: the file's, else the default.
+fn current(es: []const Entry, key: []const u8) []const u8 {
+    for (es) |e| if (std.mem.eql(u8, e.key, key) and e.value.len != 0) return e.value;
+    return knownSetting(key).?.def;
+}
+
+/// Setting binding `key` to `value` takes it from the control that had it: that
+/// one gets `key`'s old value (copied to `buf`). The key and value to save too.
+pub fn swapped(es: []const Entry, key: []const u8, value: []const u8, buf: []u8) ?[2][]const u8 {
+    if (!isBinding(key)) return null;
+    const prefix = key[0 .. std.mem.indexOfScalar(u8, key, '_').? + 1];
+    for (known) |k| {
+        if (k.def.len == 0 or std.mem.eql(u8, k.key, key) or !std.mem.startsWith(u8, k.key, prefix)) continue;
+        if (!std.mem.eql(u8, current(es, k.key), value)) continue;
+        const old = current(es, key);
+        if (old.len > buf.len) return null;
+        @memcpy(buf[0..old.len], old);
+        return .{ k.key, buf[0..old.len] };
+    }
+    return null;
+}
+
+/// The row being rebound: the next key or pad button goes to it ("" = none).
+pub var capturing: []const u8 = "";
+var capture_buf: [32]u8 = undefined;
+pub fn capture(key: []const u8) void {
+    capturing = if (key.len <= capture_buf.len) capture_buf[0..key.len] else "";
+    @memcpy(capture_buf[0..capturing.len], key[0..capturing.len]);
+}
+
+pub const Caught = union(enum) { scancode: u32, vk: u32, slot: u32 };
+
+/// The name to save for the capturing row when `c` was pressed, or null if it
+/// does not fit: a key for a pad row or the reverse, or a key that may not be bound.
+pub fn caught(c: Caught) ?[]const u8 {
+    const row = capturing;
+    if (std.mem.startsWith(u8, row, "key_")) return switch (c) {
+        .scancode => |n| if (keyFor(false, n)) |k| k.name else null,
+        .vk => |n| if (keyFor(true, n)) |k| k.name else null,
+        .slot => null,
+    };
+    if (std.mem.startsWith(u8, row, "pad_")) return switch (c) {
+        .slot => |n| if (n < pad_slots.len) pad_slots[n][0] else null,
+        else => null,
+    };
+    return null;
+}
+
+/// `text` with every binding back at its default.
+pub fn withControlDefaults(gpa: std.mem.Allocator, text: []const u8) ![]u8 {
+    var cur = try gpa.dupe(u8, text);
+    for (known) |k| {
+        if (k.def.len == 0) continue;
+        const next = try withValue(gpa, cur, k.key, k.def);
+        gpa.free(cur);
+        cur = next;
+    }
+    return cur;
+}
+
+/// The rows of one tab. The Controls tab has the bindings too: the Reset
+/// button first, then a row per binding with the file's value or its default
+/// (an older settings.ini has no lines for them). `es` empty = no file, no rows.
+pub fn tabRows(gpa: std.mem.Allocator, es: []const Entry, tab: Tab) ![]Entry {
+    var rows: std.ArrayList(Entry) = .empty;
+    for (es) |e| if (tabOf(e.key) == tab and !isBinding(e.key)) try rows.append(gpa, e);
+    if (tab == .controls and es.len != 0) {
+        try rows.append(gpa, .{ .key = "reset_controls", .value = "", .help = "" });
+        for (known) |k| if (k.def.len != 0) try rows.append(gpa, .{ .key = k.key, .value = current(es, k.key), .help = "" });
+    }
+    return rows.toOwnedSlice(gpa);
+}
+
+/// A binding's value as the row shows it.
+fn bindLabel(key: []const u8, value: []const u8) []const u8 {
+    if (std.mem.eql(u8, key, capturing)) return "Press a key or button (Esc cancels)";
+    if (std.mem.startsWith(u8, key, "pad_")) if (padSlot(value)) |s| return pad_slots[s][1];
+    return value;
+}
+
 pub const distances = [_]f32{ 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8 };
 
 pub fn knownSetting(key: []const u8) ?Known {
@@ -111,7 +353,7 @@ pub fn knownSetting(key: []const u8) ?Known {
 /// through tabs and pages.
 pub fn cycle(comptime E: type, e: E, forward: bool) E {
     const n = std.meta.tags(E).len;
-    return @enumFromInt((@as(usize, @intFromEnum(e)) + if (forward) 1 else n - 1) % n);
+    return @fromBackingInt(@intCast((@as(usize, @backingInt(e)) + if (forward) 1 else n - 1) % n));
 }
 
 test cycle {
@@ -163,6 +405,9 @@ pub fn formRml(w: *std.Io.Writer, es: []const Entry, modes: []const [12:0]u8, re
         const k = knownSetting(e.key);
         const kind = kindOf(e);
         const later = restart and !(if (k) |x| x.live else false);
+        for ([_][2][]const u8{ .{ "key_a", "Keyboard" }, .{ "pad_a", "Controller" }, .{ "mouse_left", "Mouse buttons" } }) |g| {
+            if (std.mem.eql(u8, e.key, g[0])) try w.print("<div class=\"group\">{s}</div>", .{g[1]});
+        }
         try w.print("<div class=\"setting{s}\"><div class=\"what\"><div class=\"label\">{f}{s}</div><div class=\"help\">{f}</div></div><div class=\"ctl\">", .{
             if (kind == .toggle or kind == .stepper) "" else " stack",
             esc(if (k) |x| x.label else e.key),
@@ -181,6 +426,8 @@ pub fn formRml(w: *std.Io.Writer, es: []const Entry, modes: []const [12:0]u8, re
                 if (!listed) try w.print("<div class=\"chip\" id=\"opt-{f}-{f}\" onclick=\"set:{f}\" value=\"{f}\">{f}</div>", .{ key, esc(e.value), key, esc(e.value), esc(e.value) });
                 try w.writeAll("</div>");
             },
+            .bind => try w.print("<div class=\"btn bind\" id=\"bind-{f}\" onclick=\"bind:{f}\"></div>", .{ key, key }),
+            .action => try w.print("<div class=\"btn\" onclick=\"reset-controls\">Reset</div>", .{}),
             .toggle => try w.print("<div class=\"toggle\" id=\"opt-{f}\" onclick=\"toggle:{f}\"><div class=\"knob\"/></div>", .{ key, key }),
             .stepper => try w.print("<div class=\"row stepper\"><div class=\"btn\" onclick=\"step:{f}\" value=\"-\">&#x2212;</div><div class=\"val\" id=\"val-{f}\"></div><div class=\"btn\" onclick=\"step:{f}\" value=\"+\">+</div></div>", .{ key, key, key }),
             .text => try w.print("<input type=\"text\" class=\"text\" id=\"opt-{f}\" onchange=\"set:{f}\" placeholder=\"default\"/>", .{ key, key }),
@@ -278,6 +525,8 @@ pub fn formValues(es: []const Entry, modes: []const [12:0]u8, custom: bool) void
                 Ui.class(z(&b, "opt-{s}-{s}", .{ e.key, o.v }, 0) catch continue, "on", std.mem.eql(u8, o.v, e.value));
             },
             .toggle => Ui.class(z(&b, "opt-{s}", .{e.key}, 0) catch continue, "on", std.mem.eql(u8, e.value, "1")),
+            .bind => Ui.text(z(&b, "bind-{s}", .{e.key}, 0) catch continue, z(&v, "{f}", .{esc(bindLabel(e.key, e.value))}, 0) catch continue),
+            .action => {},
             .stepper => Ui.text(z(&b, "val-{s}", .{e.key}, 0) catch continue, z(&v, "{s}x", .{if (e.value.len == 0) "1" else e.value}, 0) catch continue),
             .text => Ui.value(z(&b, "opt-{s}", .{e.key}, 0) catch continue, val),
             .resolution => {
@@ -554,4 +803,74 @@ test notesRml {
     defer out.deinit();
     try notesRml(&out.writer, "### Fixed\r\n- **Black** worlds in `glow` stages,\r\n  see [#4](https://x/4).\r\n- Two.\r\n\r\nPlain <text>.");
     try std.testing.expectEqualStrings("<h4>Fixed</h4><p class=\"li\"><strong>Black</strong> worlds in <span class=\"code\">glow</span> stages, see #4.</p><p class=\"li\">Two.</p><p>Plain &lt;text&gt;.</p>", out.written());
+}
+
+test "default bindings are the map the game always had" {
+    const none: [controls.len][]const u8 = @splat("");
+    const t = keyTable(&none);
+    // Scancodes: Z 29, X 27, C 6, V 25, Q 20, E 8, 1 30, 3 32, Return 40, Backspace 42, Left Shift 225, Left Ctrl 224, arrows 82 81 80 79.
+    const want = [_][2]u8{ .{ 29, 'Z' }, .{ 27, 'X' }, .{ 6, 'C' }, .{ 25, 'V' }, .{ 20, 'Q' }, .{ 8, 'E' }, .{ 30, '1' }, .{ 32, '3' }, .{ 40, 0x0D }, .{ 42, 0x08 }, .{ 225, 0x10 }, .{ 224, 0x11 }, .{ 82, 0x26 }, .{ 81, 0x28 }, .{ 80, 0x25 }, .{ 79, 0x27 } };
+    for (want) |w| try std.testing.expectEqual(w[1], t[w[0]]);
+    for ([_][2]u8{ .{ 26, 'W' }, .{ 22, 'S' }, .{ 4, 'A' }, .{ 7, 'D' }, .{ 12, 'I' }, .{ 14, 'K' }, .{ 13, 'J' }, .{ 15, 'L' } }) |w| try std.testing.expectEqual(w[1], t[w[0]]);
+    // The extras: keypad 8 2 4 6 and the right Shift and Ctrl.
+    for ([_][2]u8{ .{ 96, 0x68 }, .{ 90, 0x62 }, .{ 92, 0x64 }, .{ 94, 0x66 }, .{ 229, 0x10 }, .{ 228, 0x11 } }) |w| try std.testing.expectEqual(w[1], t[w[0]]);
+    var kb: [16]u8 = undefined;
+    // Pad: the slot of each control is its own place, as input.zig read them; mouse: left B, middle LT, right Y, side X, RT.
+    for (controls[0..16], 0..) |c, i| try std.testing.expectEqualStrings(pad_slots[i][0], knownSetting(try std.fmt.bufPrint(&kb, "pad_{s}", .{c.id})).?.def);
+    try std.testing.expectEqualStrings("lt", knownSetting("mouse_middle").?.def);
+    try std.testing.expectEqualStrings("leftshoulder", knownSetting("pad_black").?.def);
+}
+
+test "key and pad names round-trip; reserved keys have no name" {
+    for (keys) |k| try std.testing.expectEqual(k.sc, keyScancode(k.name).?);
+    for (keys, 0..) |k, i| for (keys[i + 1 ..]) |o| try std.testing.expect(k.sc != o.sc and !std.mem.eql(u8, k.name, o.name));
+    for (pad_slots, 0..) |s, i| try std.testing.expectEqual(i, padSlot(s[0]).?);
+    for ([_]u8{ 41, 58, 67, 226, 230, 51 }) |sc| { // Esc, F1, F10, Alt, ";"
+        for (keys) |k| try std.testing.expect(k.sc != sc);
+    }
+    capture("key_a");
+    try std.testing.expectEqualStrings("Space", caught(.{ .scancode = 44 }).?);
+    try std.testing.expectEqualStrings("Left Shift", caught(.{ .vk = 0xA0 }).?);
+    try std.testing.expectEqual(null, caught(.{ .scancode = 58 }));
+    try std.testing.expectEqual(null, caught(.{ .slot = 3 }));
+    capture("pad_a");
+    try std.testing.expectEqualStrings("rightshoulder", caught(.{ .slot = 5 }).?);
+    try std.testing.expectEqual(null, caught(.{ .scancode = 44 }));
+    capture("");
+}
+
+test "a binding that collides swaps with the control that had it" {
+    const es = [_]Entry{ .{ .key = "key_a", .value = "Z", .help = "" }, .{ .key = "key_b", .value = "", .help = "" } };
+    var b: [32]u8 = undefined;
+    const s = swapped(&es, "key_a", "X", &b).?; // X is key_b's default
+    try std.testing.expectEqualStrings("key_b", s[0]);
+    try std.testing.expectEqualStrings("Z", s[1]);
+    try std.testing.expectEqual(null, swapped(&es, "key_a", "F", &b));
+    try std.testing.expectEqualStrings("mouse_middle", swapped(&.{}, "mouse_left", "lt", &b).?[0]);
+    try std.testing.expectEqual(null, swapped(&es, "window", "1", &b));
+    // The keys move with it.
+    var names: [controls.len][]const u8 = @splat("");
+    names[0] = "X";
+    names[1] = "Z";
+    const t = keyTable(&names);
+    try std.testing.expectEqual('X', t[29]); // Z plays B
+    try std.testing.expectEqual('Z', t[27]);
+}
+
+test "reset writes every default back" {
+    const out = try withControlDefaults(std.testing.allocator, "; hi\nkey_a = Space\nvsync = 1\n");
+    defer std.testing.allocator.free(out);
+    const es = try entries(std.testing.allocator, out);
+    defer {
+        for (es) |e| std.testing.allocator.free(e.help);
+        std.testing.allocator.free(es);
+    }
+    try std.testing.expectEqualStrings("Z", current(es, "key_a"));
+    try std.testing.expectEqualStrings("1", current2(es, "vsync"));
+    try std.testing.expect(std.mem.indexOf(u8, out, "pad_black = leftshoulder") != null);
+}
+
+fn current2(es: []const Entry, key: []const u8) []const u8 {
+    for (es) |e| if (std.mem.eql(u8, e.key, key)) return e.value;
+    return "";
 }

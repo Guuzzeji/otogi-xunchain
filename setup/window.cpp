@@ -177,6 +177,14 @@ static LRESULT WINAPI wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         PostQuitMessage(0);
         return 0;
     case WM_KEYDOWN: // Enter or Space on a focused button clicks it; Esc is back (out of a text field first)
+        if (!(lp & (1 << 30))) { // a row in Settings waiting for a key (Zig: logic.caught), by Windows key code, sides told apart
+            UINT vk = (UINT)wp;
+            if (vk == VK_SHIFT) vk = GetKeyState(VK_RSHIFT) & 0x8000 ? VK_RSHIFT : VK_LSHIFT;
+            if (vk == VK_CONTROL) vk = (lp & (1 << 24)) ? VK_RCONTROL : VK_LCONTROL;
+            char n[8];
+            snprintf(n, sizeof n, "%u", vk);
+            ui_event("key-vk", n);
+        }
         if (context) {
             Rml::Element* f = context->GetFocusElement();
             const bool typing = f && f->GetTagName() == "input";
@@ -293,6 +301,24 @@ static void pad() {
     if (s.Gamepad.sThumbLX > dead) b |= XINPUT_GAMEPAD_DPAD_RIGHT;
     // Only while the launcher is the active window: not while playing the game.
     if (GetForegroundWindow() != hwnd) return (void)(held = b);
+    // A pad row in Settings catches the next button (Zig: logic.pad_slots' order). Sent
+    // before the clicks below, which Zig ignores for a button it just took.
+    {
+        static int slots_prev;
+        const WORD order[16] = {XINPUT_GAMEPAD_A,         XINPUT_GAMEPAD_B,          XINPUT_GAMEPAD_X,         XINPUT_GAMEPAD_Y,         XINPUT_GAMEPAD_LEFT_SHOULDER, XINPUT_GAMEPAD_RIGHT_SHOULDER, 0, 0,
+                                XINPUT_GAMEPAD_DPAD_UP, XINPUT_GAMEPAD_DPAD_DOWN,  XINPUT_GAMEPAD_DPAD_LEFT, XINPUT_GAMEPAD_DPAD_RIGHT, XINPUT_GAMEPAD_START,         XINPUT_GAMEPAD_BACK,           XINPUT_GAMEPAD_LEFT_THUMB, XINPUT_GAMEPAD_RIGHT_THUMB};
+        int slots = 0;
+        for (int i = 0; i < 16; i++) slots |= (order[i] && (s.Gamepad.wButtons & order[i]) ? 1 : 0) << i;
+        if (s.Gamepad.bLeftTrigger > 64) slots |= 1 << 6;
+        if (s.Gamepad.bRightTrigger > 64) slots |= 1 << 7;
+        const int fresh = slots & ~slots_prev;
+        slots_prev = slots;
+        if (fresh) {
+            char n[4];
+            snprintf(n, sizeof n, "%d", (int)__builtin_ctz(fresh));
+            ui_event("pad-slot", n);
+        }
+    }
     WORD down = b & ~held;
     const WORD dirs = XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_DPAD_RIGHT;
     ULONGLONG now = GetTickCount64();

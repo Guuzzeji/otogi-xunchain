@@ -349,6 +349,7 @@ input.text:placeholder-shown { color: #6a5e4b; }
 .stepper .val { width: 48dp; text-align: center; font-weight: bold; }
 
 /* Settings rows */
+.group { margin: 22dp 0 2dp; font-size: 13dp; color: #d4a84b; }
 .setting { display: flex; flex-direction: row; align-items: center; padding: 14dp 0; border-bottom: 1dp #231a10; }
 .setting .what { flex: 1; min-width: 0; margin-right: 22dp; }
 .setting .label { font-size: 15dp; color: #f2ead8; }

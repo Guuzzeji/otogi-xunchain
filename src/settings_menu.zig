@@ -15,6 +15,7 @@ const ui = @import("ui.zig");
 const gl_hle = @import("gl_hle.zig");
 const cheats = @import("cheats.zig");
 const debug_menu = @import("debug_menu.zig");
+const input = @import("input.zig");
 
 const host = @import("host.zig");
 extern "c" fn fopen([*:0]const u8, [*:0]const u8) ?*anyopaque;
@@ -65,15 +66,13 @@ fn load() void {
         _ = fclose(f);
         entries = logic.entries(a, ini) catch &.{};
     }
-    // The tab's rows only.
-    var rows: std.ArrayList(logic.Entry) = .empty;
-    for (entries) |e| if (logic.tabOf(e.key) == tab) rows.append(a, e) catch return;
+    const rows = logic.tabRows(a, entries, tab) catch return; // the tab's rows only
     var out: std.Io.Writer.Allocating = .init(a);
     if (entries.len == 0) out.writer.writeAll("<p class=\"muted\">No settings.ini beside otogi.exe.</p>") catch return;
-    logic.formRml(&out.writer, rows.items, modes[0..modes_len], true) catch return;
+    logic.formRml(&out.writer, rows, modes[0..modes_len], true) catch return;
     out.writer.writeByte(0) catch return;
     ui.ui_set("list", @ptrCast(out.written().ptr));
-    logic.formValues(rows.items, modes[0..modes_len], custom);
+    logic.formValues(rows, modes[0..modes_len], custom);
     ui.set("status", "{s}", .{status});
 }
 
@@ -83,20 +82,11 @@ pub fn save(key: []const u8, value: []const u8) void {
     load();
     const new = logic.withValue(std.heap.page_allocator, ini, key, value) catch return;
     defer std.heap.page_allocator.free(new);
-    const f = fopen("settings.ini", "wb") orelse {
-        status = "Could not write settings.ini.";
-        return load();
-    };
-    const ok = fwrite(new.ptr, 1, new.len, f) == new.len;
-    _ = fclose(f);
-    status = if (ok) "" else "Could not write settings.ini.";
+    const ok = write(new);
     std.debug.print("[SETTINGS] {s} = {s}{s}\n", .{ key, value, if (ok) "" else " (could not write settings.ini)" });
-    var name: [64]u8 = undefined;
-    var val: [256]u8 = undefined;
-    const n = std.fmt.bufPrintSentinel(&name, "RECOMP_{s}", .{key}, 0) catch return;
-    for (n[7..]) |*c| c.* = std.ascii.toUpper(c.*);
-    host.setEnv(n, std.fmt.bufPrintSentinel(&val, "{s}", .{value}, 0) catch return); // an empty value removes it: the default
+    putEnv(key, value);
     const eql = std.mem.eql;
+    if (logic.isBinding(key)) input.rebind();
     if (eql(u8, key, "framerate")) gl_hle.frRate();
     if (eql(u8, key, "vsync")) gl_hle.applyVsync();
     if (eql(u8, key, "window") or eql(u8, key, "resolution")) gl_hle.applyWindow();
@@ -105,6 +95,48 @@ pub fn save(key: []const u8, value: []const u8) void {
     if (eql(u8, key, "texture_filter")) gl_hle.tex_filter = null;
     // fov, cam_invert, cam_speed, mouse_camera and show_mouse are read from the environment as they are used.
     load();
+}
+
+/// settings.ini replaced by `new`; says so if it could not be.
+fn write(new: []const u8) bool {
+    const f = fopen("settings.ini", "wb") orelse {
+        status = "Could not write settings.ini.";
+        return false;
+    };
+    const ok = fwrite(new.ptr, 1, new.len, f) == new.len;
+    _ = fclose(f);
+    status = if (ok) "" else "Could not write settings.ini.";
+    return ok;
+}
+
+/// RECOMP_<KEY>, where the game reads its settings.
+fn putEnv(key: []const u8, value: []const u8) void {
+    var name: [64]u8 = undefined;
+    var val: [256]u8 = undefined;
+    const n = std.fmt.bufPrintSentinel(&name, "RECOMP_{s}", .{key}, 0) catch return;
+    for (n[7..]) |*c| c.* = std.ascii.toUpper(c.*);
+    host.setEnv(n, std.fmt.bufPrintSentinel(&val, "{s}", .{value}, 0) catch return); // an empty value removes it: the default
+}
+
+/// Controls back to their defaults: the file written once, then the game told.
+fn resetControls() void {
+    load();
+    if (ini.len == 0) return;
+    const new = logic.withControlDefaults(std.heap.page_allocator, ini) catch return;
+    defer std.heap.page_allocator.free(new);
+    _ = write(new);
+    std.debug.print("[SETTINGS] controls reset to default\n", .{});
+    for (logic.known) |k| if (k.def.len != 0) putEnv(k.key, k.def);
+    input.rebind();
+    load();
+}
+
+/// A row's new value, and the control that had it takes the row's old one.
+fn setBinding(key: []const u8, value: []const u8) void {
+    var b: [32]u8 = undefined;
+    const other = logic.swapped(entries, key, value, &b);
+    save(key, value);
+    if (other) |o| save(o[0], o[1]);
 }
 
 /// The display's modes, 1280x720 and up, largest first, at most 10.
@@ -131,7 +163,12 @@ pub fn command(cmd: []const u8, val: []const u8) bool {
     var b: [16]u8 = undefined;
     if (logic.formCommand(entries, cmd, val, &b)) |kv| {
         if (eql(u8, cmd, "set:resolution")) custom = false;
-        save(kv[0], kv[1]);
+        setBinding(kv[0], kv[1]);
+    } else if (std.mem.startsWith(u8, cmd, "bind:")) {
+        logic.capture(cmd[5..]);
+        load();
+    } else if (eql(u8, cmd, "reset-controls")) {
+        resetControls();
     } else if (eql(u8, cmd, "res-custom")) {
         custom = true;
         load();
@@ -166,6 +203,7 @@ var has_launcher = false;
 fn go(v: View) void {
     const from = view;
     view = v;
+    logic.capture("");
     status = "";
     ui.ui_class("panel", "wide", v == .settings);
     inline for (.{ .{ "v-main", View.main }, .{ "v-settings", View.settings }, .{ "v-confirm", View.confirm } }) |p| ui.ui_class(p[0], "hidden", v != p[1]);
@@ -188,9 +226,42 @@ fn go(v: View) void {
     }
 }
 
-/// B or Esc: up one level; from the main list, back to the game.
+/// B or Esc: up one level; from the main list, back to the game. A row waiting
+/// for a key or button stops waiting first.
 fn back() void {
+    if (logic.capturing.len != 0) {
+        logic.capture("");
+        return load();
+    }
     if (view == .main) open = false else go(.main);
+}
+
+/// A key or pad button was caught for the capturing row: bind it, or say why not.
+fn bindCaught(c: logic.Caught) void {
+    const name = logic.caught(c) orelse {
+        if (c == .slot) return;
+        status = "That key cannot be used.";
+        return load();
+    };
+    var row: [32]u8 = undefined;
+    const key = row[0..logic.capturing.len];
+    @memcpy(key, logic.capturing);
+    logic.capture("");
+    setBinding(key, name);
+}
+
+var swallow = false; // a pad button was just caught: the menu ignores the pad until it is let go
+
+/// The pads' newly pressed `fresh` slots and every held one (input.poll): a pad
+/// row takes the next button. True while the menu must not see the pad as its own.
+pub fn catchPad(fresh: u16, held: u16) bool {
+    const waiting = std.mem.startsWith(u8, logic.capturing, "pad_");
+    if (waiting and fresh != 0) {
+        bindCaught(.{ .slot = @ctz(fresh) });
+        swallow = true;
+    }
+    if (held == 0) swallow = false;
+    return swallow or std.mem.startsWith(u8, logic.capturing, "pad_");
 }
 
 /// LB / RB (Q / E): the tab before or after.
@@ -228,6 +299,9 @@ fn hints() void {
 /// Keys while the menu is open: Esc goes back (or leaves a text field first),
 /// Q and E switch tabs; the rest move and pick.
 pub fn keyEvent(e: *const sdl.SDL_Event) void {
+    // A key row takes the next key (Esc cancels, below).
+    if (e.type == sdl.SDL_EVENT_KEY_DOWN and !e.key.repeat and e.key.scancode != sdl.SDL_SCANCODE_ESCAPE and std.mem.startsWith(u8, logic.capturing, "key_"))
+        return bindCaught(.{ .scancode = @intCast(e.key.scancode) });
     if (e.type == sdl.SDL_EVENT_KEY_DOWN and !ui.ui_typing(ui.page)) switch (e.key.scancode) {
         sdl.SDL_SCANCODE_ESCAPE => return back(),
         sdl.SDL_SCANCODE_Q => return nextTab(false),

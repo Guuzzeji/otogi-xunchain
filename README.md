@@ -107,6 +107,8 @@ On a controller, buttons work by position as on the Xbox (the bottom face button
 | Debug menu | | F1 | |
 | Window / fullscreen | | Alt+Enter | |
 
+Every key, controller button and mouse button can be rebound: open the **Controls** tab (in the launcher's Settings, or in game from the pause menu), choose a row and press the new key or button (Esc cancels). A key or button another control has swaps with it, and **Reset controls to default** puts the table above back. The choices are the `key_*`, `pad_*` and `mouse_*` lines of `settings.ini`. Esc, F1, F10 and Alt cannot be bound, and the pause menu always uses the controller's own buttons.
+
 In the pause menu: the d-pad or arrow keys move, A or Enter selects, B or Esc goes back, LB/RB or Q/E switch tabs. While no menu is open the game holds the mouse pointer for the camera; F10 lets it go.
 
 ## Settings
