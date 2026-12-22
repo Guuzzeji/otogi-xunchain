@@ -696,7 +696,10 @@
   is shown); toasts and the version list slide; the tile lifts with a `transform` transition.
 - Install is one state at a time (`Ui.installState`: setup, building, done, failed; a class on `#page-install`
   picks what shows). The log card shows on a failure or on "Show the log"; the path fields only on "Type the paths
-  instead". "Build again..." / "Change the disc or folder" go back to setup (`Ui.reinstall`). When the state
+  instead". "Build again..." / "Change the disc or folder" go back to setup (`Ui.reinstall`). Done says "go to Play" and hides
+  Open folder, Build again and Uninstall behind "Manage the install" (`Ui.manage`). Uninstall (`removeGame`, on its own
+  thread) deletes only build.zig's installed files, `game\` and `build\`; the launcher, settings.ini, logs and saves
+  stay, and settings.ini keeps the launcher's folder the install folder. When the state
   changes, the focus goes into what is left (its controls may just have been hidden).
 - Icons on Linux: `logic.icon_map` swaps each MDL2 code point for a Unicode symbol, at compile time in
   `launcher.rml` and at run time (`setRml`, which all of main.zig's markup goes through) in markup built in Zig.

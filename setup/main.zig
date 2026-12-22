@@ -117,6 +117,9 @@ var out_buf: [1024:0]u8 = @splat(0);
 var running = std.atomic.Value(bool).init(false);
 var step_at = std.atomic.Value(u32).init(0);
 var result: enum { none, ok, failed } = .none;
+/// Uninstall running (removeGame on its own thread: build\ is many files); its error.
+var removing = std.atomic.Value(bool).init(false);
+var remove_err: ?[:0]const u8 = null;
 var fail_msg: [256:0]u8 = @splat(0);
 var ram_gb: u64 = 0;
 /// The environment the build's tools get (ZIG_GLOBAL_CACHE_DIR added). Not
@@ -308,7 +311,7 @@ pub fn main(init: std.process.Init) !void {
     const n = std.process.executableDirPath(io, &exe_dir) catch 0;
     // In the install folder (beside otogi.exe or game\), that is the folder;
     // anywhere else, a new Otogi folder beside the launcher.
-    const here = for ([_][]const u8{ game_exe, os("game\\default.xbe"), os("build\\.stamps") }) |f| {
+    const here = for ([_][]const u8{ game_exe, os("game\\default.xbe"), os("build\\.stamps"), "settings.ini" }) |f| {
         var p: [1100]u8 = undefined;
         if (Io.Dir.cwd().access(io, std.fmt.bufPrint(&p, os("{s}\\{s}"), .{ exe_dir[0..n], f }) catch continue, .{})) |_| break true else |_| {}
     } else false;
@@ -370,6 +373,15 @@ pub fn main(init: std.process.Init) !void {
             u.refresh();
             if (result == .ok) u.page = .play;
         }
+        if (u.remover != null and !removing.load(.acquire)) {
+            u.remover.?.join();
+            u.remover = null;
+            result = .none;
+            u.manage = false;
+            u.refresh();
+            u.say(remove_err orelse "Otogi is uninstalled. Your saves and settings stay.");
+            remove_err = null;
+        }
         for (cmds[0..cmds_len]) |*c| u.handle(c.cmd[0..c.cmd_len], c.val[0..c.val_len]);
         cmds_len = 0;
         if (u.quit) break;
@@ -416,8 +428,11 @@ const Ui = struct {
     type_paths: bool = false,
     show_log: bool = false,
     inst_shown: ?InstallState = null,
-    /// The quit question is open; Yes was picked.
-    confirm: bool = false,
+    /// The question open (quit, or uninstall the game); Yes was picked to quit.
+    confirm: enum { none, quit, uninstall } = .none,
+    /// Install, done: the folder's actions shown (Open folder, Build again, Uninstall).
+    manage: bool = false,
+    remover: ?std.Thread = null,
     quit: bool = false,
     /// A pad was seen: the first one focuses the page, as there is no pointer.
     pad_seen: bool = false,
@@ -534,22 +549,43 @@ const Ui = struct {
             u.loadSettings();
         } else if (eql(u8, cmd, "back")) {
             // B / Esc: up one level, as in the pause menu. From the list: the quit question.
-            if (u.confirm) {
-                u.confirm = false;
+            if (u.confirm != .none) {
+                const was = u.confirm;
+                u.confirm = .none;
                 ui_class("confirm", "hidden", true);
-                return u.focusLater("nav-quit", .{}, true);
+                return if (was == .quit) u.focusLater("nav-quit", .{}, true) else u.focusLater("b-uninstall", .{}, true);
             }
             if (u.ver_open) return u.handle("ver-menu", "");
             if (ui_focus_within("content")) return u.focusLater("nav-{t}", .{u.page}, true);
             u.handle("quit-ask", "");
         } else if (eql(u8, cmd, "quit-ask")) {
-            u.confirm = true;
+            u.confirm = .quit;
             ui_class("confirm", "hidden", false);
             set("ask", "Quit the launcher?{s}", .{if (busy) "<span class=\"small bad\">The game is still building: quitting stops the build. Try again later picks up where it stopped.</span>" else ""});
+            set("b-yes", "Yes, quit", .{});
             u.focusLater("b-no", .{}, true);
-        } else if (eql(u8, cmd, "quit")) {
+        } else if (eql(u8, cmd, "uninstall-ask") and !busy and !removing.load(.acquire)) {
+            u.confirm = .uninstall;
+            ui_class("confirm", "hidden", false);
+            set("ask", "Uninstall Otogi?<span class=\"small\">Removes the game and its build files from the install folder. Your saves and settings stay. Installing again needs your disc.</span>", .{});
+            set("b-yes", "Yes, uninstall", .{});
+            u.focusLater("b-no", .{}, true);
+        } else if (eql(u8, cmd, "yes")) {
+            if (u.confirm == .uninstall) {
+                u.confirm = .none;
+                ui_class("confirm", "hidden", true);
+                removing.store(true, .release);
+                u.remover = std.Thread.spawn(.{}, removeGame, .{u.io}) catch blk: {
+                    removing.store(false, .release);
+                    break :blk null;
+                };
+                return u.focusLater("page-install", .{}, true);
+            }
             if (busy) stopBuild();
             u.quit = true;
+        } else if (eql(u8, cmd, "manage")) {
+            u.manage = !u.manage;
+            u.focusLater("build-result", .{}, false);
         } else if (eql(u8, cmd, "play-main")) {
             if (u.built and !busy) u.play() else {
                 u.page = .install;
@@ -692,17 +728,19 @@ const Ui = struct {
         const k = "<span class=\"hint\"><span class=\"key\">";
         const in_page = ui_focus_within("content");
         set("hints", k ++ "A</span>{s}</span>" ++ k ++ "B</span>{s}</span>{s}", .{
-            if (u.confirm or in_page) "Select" else "Open",
-            if (u.confirm or in_page) "Back" else "Quit",
-            if (u.confirm) "" else if (in_page and u.page == .settings) k ++ "LB</span><span class=\"key\">RB</span>Tabs</span>" else k ++ "LB</span><span class=\"key\">RB</span>Pages</span>",
+            if (u.confirm != .none or in_page) "Select" else "Open",
+            if (u.confirm != .none or in_page) "Back" else "Quit",
+            if (u.confirm != .none) "" else if (in_page and u.page == .settings) k ++ "LB</span><span class=\"key\">RB</span>Tabs</span>" else k ++ "LB</span><span class=\"key\">RB</span>Pages</span>",
         });
     }
 
     /// Install shows one state at a time, and only what it needs: setup (the
     /// disc, the folder, Build), building (the step, time left, Stop), done
-    /// (Play) or failed (why, Try again, Report, and the log, shown at once).
+    /// (installed: go to Play; the folder's actions behind Manage) or failed (why,
+    /// Try again, Report, and the log, shown at once).
     fn installState(u: *Ui, busy: bool) InstallState {
         if (busy) return .building;
+        if (removing.load(.acquire)) return .done;
         if (u.reinstall) return .setup;
         if (result == .failed) return .failed;
         return if (result == .ok or u.built) .done else .setup;
@@ -722,13 +760,13 @@ const Ui = struct {
         set("inst-title", "{s}", .{switch (st) {
             .setup => "Install",
             .building => "Building Otogi",
-            .done => "Otogi is ready",
+            .done => "Otogi is installed",
             .failed => "The build stopped",
         }});
         set("inst-lede", "{s}", .{switch (st) {
             .setup => "Builds Otogi for this PC from your own disc. Choose the disc image; the rest is automatic.",
             .building => "You can use the rest of the launcher meanwhile. Closing it stops the build.",
-            .done => "Built from your disc. Your saves and settings stay when you build again.",
+            .done => "Go to <strong>Play</strong> to start the game.",
             .failed => "Nothing is lost: Try again keeps every finished step.",
         }});
 
@@ -782,7 +820,7 @@ const Ui = struct {
         switch (st) {
             .building => set("progress-label", "{s}<span class=\"small\">{d}:{d:0>2} so far, {s} left</span>", .{ steps[@min(at, steps.len - 1)], secs / 60, secs % 60, approx(&eta, secsLeft()) }),
             .failed => set("progress-label", "Stopped at: {s}<span class=\"small\">after {d}:{d:0>2}</span>", .{ steps[@min(at, steps.len - 1)], secs / 60, secs % 60 }),
-            .done => set("progress-label", "Ready to play", .{}),
+            .done => set("progress-label", "{s}<span class=\"small\">{f}</span>", .{ if (removing.load(.acquire)) "Uninstalling&#x2026;" else "Installed", esc(std.mem.sliceTo(&out_buf, 0)) }),
             .setup => {},
         }
         var w: std.Io.Writer = .fixed(b);
@@ -793,7 +831,12 @@ const Ui = struct {
         w.writeByte(0) catch {};
         setRml("steps", @ptrCast(w.buffered().ptr));
         switch (st) {
-            .done => set("build-result", "<div class=\"row actions\"><div class=\"play\" onclick=\"play-main\">PLAY</div><div class=\"btn\" onclick=\"open-out\">Open folder</div><div class=\"grow\"/><div class=\"link\" onclick=\"reinstall\">Build again&#x2026;</div></div>", .{}),
+            .done => if (removing.load(.acquire))
+                set("build-result", "", .{})
+            else if (u.manage)
+                set("build-result", "<div class=\"row actions\"><div class=\"btn\" onclick=\"open-out\">Open folder</div><div class=\"btn\" onclick=\"reinstall\">Build again&#x2026;</div><div class=\"btn danger\" id=\"b-uninstall\" onclick=\"uninstall-ask\">Uninstall&#x2026;</div><div class=\"grow\"/><div class=\"link\" onclick=\"manage\">Hide</div></div>", .{})
+            else
+                set("build-result", "<div class=\"row actions\"><div class=\"link\" onclick=\"manage\">Manage the install&#x2026;</div></div>", .{}),
             .failed => set("build-result", "<div class=\"gap\"/><p class=\"bad\">{f}</p><div class=\"row actions\"><div class=\"btn primary\" onclick=\"build\">Try again</div><div class=\"btn\" onclick=\"report\" value=\"build\">Report on GitHub</div><div class=\"grow\"/><div class=\"link\" onclick=\"reinstall\">Change the disc or folder</div></div>", .{esc(std.mem.sliceTo(&fail_msg, 0))}),
             else => set("build-result", "", .{}),
         }
@@ -1237,6 +1280,31 @@ fn hasFile(io: Io, name: []const u8) bool {
     var p: [1100]u8 = undefined;
     const path = std.fmt.bufPrint(&p, os("{s}\\{s}"), .{ std.mem.sliceTo(&out_buf, 0), name }) catch return false;
     return if (Io.Dir.cwd().access(io, path, .{})) |_| true else |_| false;
+}
+
+/// Uninstall: only what the build put in the install folder (build.zig's
+/// install step, game\ and build\). The launcher, settings.ini, the logs and
+/// the saves (not in this folder) stay. The exe goes first: if the game is
+/// open it cannot, and nothing else is removed.
+fn removeGame(io: Io) void {
+    defer removing.store(false, .release);
+    var d = Io.Dir.cwd().openDir(io, std.mem.sliceTo(&out_buf, 0), .{}) catch {
+        remove_err = "Could not open the install folder.";
+        return;
+    };
+    defer d.close(io);
+    const files = if (windows) [_][]const u8{ game_exe, "otogi.pdb", "libEGL.dll", "libGLESv2.dll", "d3dcompiler_47.dll", "vulkan-1.dll", "SDL3.dll" } else [_][]const u8{game_exe};
+    for (files) |f| d.deleteFile(io, f) catch |e| switch (e) {
+        error.FileNotFound => {},
+        else => {
+            remove_err = "Could not remove the game. Close it if it is open, then try again.";
+            return;
+        },
+    };
+    for ([_][]const u8{ "game", "build" }) |t| d.deleteTree(io, t) catch {
+        remove_err = "Could not remove every file. Uninstall again to finish.";
+        return;
+    };
 }
 
 fn openOut(comptime name: []const u8) void {

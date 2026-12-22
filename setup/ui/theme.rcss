@@ -242,6 +242,8 @@ h4 { font-weight: bold; font-size: 13dp; letter-spacing: 1dp; color: #d4a84b; ma
 .btn.primary { background-color: #3a2a12; border-color: #b88f3c; color: #f5e3b5; }
 .btn.primary:hover { background-color: #4a3616; }
 .btn.off { opacity: 0.45; }
+.btn.danger { color: #ff9a8c; }
+.btn.danger:focus-visible { border-color: #ff7b6b; box-shadow: #ff7b6b 0 0 0 2dp; }
 
 /* The big one: crimson lacquer; it breathes while it has the focus. */
 .play {

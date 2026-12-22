@@ -240,12 +240,12 @@
 			</div>
 		</div>
 		<div id="toast"></div>
-		<!-- Quit: the pause menu's question, over everything; "No" has the focus. -->
+		<!-- A question (Quit, Uninstall), as the pause menu asks it, over everything; "No" has the focus. -->
 		<div id="confirm" class="hidden">
 			<div class="box">
 				<div id="ask"></div>
 				<div class="item" id="b-no" onclick="back">No, stay</div>
-				<div class="item quit" id="b-yes" onclick="quit">Yes, quit</div>
+				<div class="item quit" id="b-yes" onclick="yes">Yes, quit</div>
 			</div>
 		</div>
 	</div>
