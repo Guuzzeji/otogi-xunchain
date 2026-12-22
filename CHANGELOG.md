@@ -7,6 +7,8 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-22
+
 ### Added
 - A new pause menu (F10, or Back+Start on a controller) built for controllers and handhelds like the Steam Deck:
   Resume, Settings, Quit to launcher and Quit to desktop, in big rows down the left with the game still in view.
