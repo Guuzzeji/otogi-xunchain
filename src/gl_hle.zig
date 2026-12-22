@@ -3346,7 +3346,7 @@ fn rtCreate(w: u32, h: u32) void {
 /// ponytail: the depth and stencil the target draws do not go back to the back
 /// buffer. The stencil should: Raikoh writes 1 where he draws (REPLACE), and the
 /// after-image is then drawn on the back buffer through stencil EQUAL 1 and
-/// NOTEQUAL 1 (docs/NOTES.md, dash attacks).
+/// NOTEQUAL 1 (docs/notes/game-runtime/dash-attack-raikoh-invisible.md).
 export fn sub_000F7CF0() void {
     const s = arg(0);
     const z = arg(1);

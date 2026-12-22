@@ -8,7 +8,7 @@ Bundled in otogi-xunchain.exe (the launcher):
 
 `art/`: the game's own menu textures, ripped from the disc (`menu/` on the Otogi USA disc) so the launcher looks
 like the game before any disc is picked. They are FromSoftware/Sega's, shipped by the project owner's choice
-(2026-11-01) as the one exception to the no-game-data rule in docs/ROADMAP.md.
+(2026-11-01) as the one exception to the rule that the repo ships no game data.
 
 - `title.png`: `menu/title.dds` (1024x512, BGRA, composited on black), the logo on the title brocade.
 - `raikoh.png`: `menu/fe_end00.dds` (DXT1), Raikoh with his sword.

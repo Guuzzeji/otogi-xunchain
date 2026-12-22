@@ -10,8 +10,8 @@ edits settings, lists saves and updates itself from GitHub releases.
 - `setup/`: the launcher (Zig + RmlUi: `ui/launcher.rml`, `ui/theme.rcss`). The game's menus (F1, F10, metrics) are
   RmlUi too: `src/ui.cpp`, `src/ui/*.rml`, sharing the launcher's theme. No Dear ImGui anywhere.
 - `xboxrecomp/`: vendored toolkit (git subtree). Reuse it; don't rewrite or reformat it.
-- `docs/NOTES.md`: how everything works and what was found, one section per area. Add findings there.
-- `docs/ROADMAP.md`: milestones and decisions.
+- `docs/notes/`: how everything works and what was found, one topic per file in folders by area
+  (`docs/README.md` lists them; `docs/notes/CODEBASE.md` maps the code). Write findings with the `notes` skill.
 
 ## Build
 - Zig 0.17.0. Not on PATH in this shell: prepend
@@ -21,7 +21,9 @@ edits settings, lists saves and updates itself from GitHub releases.
 - Never commit the ISO, `game/`, `src/recomp/gen/`, `analysis/` or logs (gitignored; don't force-add).
 
 ## Working rules
-- Roadmap milestones one at a time, only on the user's go-ahead. Ask before installing tools.
+- Start new work (a feature, a port, a big refactor) only on the user's go-ahead, one piece at a time. Ask before installing tools.
+- After a fix, finding or code change: run the `notes` skill. After a player-facing change (settings, controls,
+  install, features): run the `readme` skill.
 
 ## Commits, PRs, releases
 - Commit subjects: short, imperative, plain English, like the history
