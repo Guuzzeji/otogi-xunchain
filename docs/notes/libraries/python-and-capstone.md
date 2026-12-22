@@ -23,8 +23,8 @@ Capstone itself.
 - Files that use it: `setup/main.zig`, `xboxrecomp/tools/` (the lifter), `README.md`.
 
 ## Details
-- Why: ROADMAP "Decisions": "The Python lifter stays as it is. The GUI fetches embeddable Python and Capstone, pinned by
-  hash." ROADMAP M0 asked for "Python 3.12 with `pip install capstone`"; `../toolchain/zig-and-python-env.md` says "Not 3.12; capstone is ctypes-based so
+- Why: the original roadmap "Decisions": "The Python lifter stays as it is. The GUI fetches embeddable Python and Capstone, pinned by
+  hash." the original roadmap M0 asked for "Python 3.12 with `pip install capstone`"; `../toolchain/zig-and-python-env.md` says "Not 3.12; capstone is ctypes-based so
   the version does not matter."
 - Added: fcdf8f2 (M6, setup exe). Linux downloads added in ae837d8 ("Add the Linux launcher and release it beside the exe").
 - Gotcha: embeddable Python ignores the environment and reads `sys.path` from `python314._pth`; setup writes it. The

@@ -3,6 +3,9 @@
 One note per library or tool the game and launcher depend on: what it does here, why it was picked, how it is pinned
 and built, where it is used, and its gotchas.
 
+"The original roadmap" is the plan the project started from, `docs/ROADMAP.md`, since deleted: read it with
+`git show 229673a:docs/ROADMAP.md`.
+
 - [zig.md](zig.md): Zig 0.17.0 and `zig cc`/`zig c++`: the build, the host language and the C/C++ compiler.
 - [xboxrecomp.md](xboxrecomp.md): the vendored static recompilation toolkit, a git subtree of v0.16 in `xboxrecomp/`.
 - [angle.md](angle.md): ANGLE (EGL and OpenGL ES 3 over Direct3D 11) on Windows, from Sneak King's pinned zip.

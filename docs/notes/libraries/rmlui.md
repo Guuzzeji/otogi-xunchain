@@ -23,7 +23,7 @@ It replaced Dear ImGui in both. Built from source by `zig c++`/`zig cc` (no CMak
   `setup/main.zig`, `setup/png.zig`, `setup/ui/*`.
 
 ## Details
-- Why: ROADMAP "Decisions (user confirmed)" for M7: "RmlUi replaces Dear ImGui in it (compared against ImGui, WebView2,
+- Why: the original roadmap "Decisions (user confirmed)" for M7: "RmlUi replaces Dear ImGui in it (compared against ImGui, WebView2,
   Tauri/Electron, Qt/Slint, Noesis/Ultralight: only ImGui and RmlUi can also draw inside the game later)". That
   "later" happened: the game's menus moved to RmlUi in 8c3217b, so one UI library and one theme serve both.
 - License: MIT (`setup/assets/THIRD-PARTY-NOTICES.txt`; `build.zig.zon` comment).

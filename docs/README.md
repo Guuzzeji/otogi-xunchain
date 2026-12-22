@@ -1,6 +1,5 @@
 # Docs
 
-- [ROADMAP.md](ROADMAP.md): milestones, decisions and open checks.
 - [notes/CODEBASE.md](notes/CODEBASE.md): how the codebase works: what each part owns, how a frame and a build flow.
 - [notes/TEMPLATE.md](notes/TEMPLATE.md): the template for a new note.
 - `img/`: screenshots for the README.

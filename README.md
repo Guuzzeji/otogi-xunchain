@@ -161,7 +161,7 @@ Not sure which? Start a discussion; if it turns out to be a bug, it gets moved t
 3. **Graphics.** The game's Direct3D 8 calls are replayed on OpenGL ES 3: [ANGLE](https://chromium.googlesource.com/angle/angle) on Direct3D 11, Vulkan or OpenGL on Windows, Mesa on Linux.
 4. **Host.** Zig: the boot, window and input, function overrides, widescreen, and the launcher; the menus are [RmlUi](https://github.com/mikke89/RmlUi). Everything builds with `zig build`; no Visual Studio needed.
 
-The details are in [`docs/`](docs/README.md): [how the code fits together](docs/notes/CODEBASE.md), notes on every finding and fix, and the [roadmap](docs/ROADMAP.md).
+The details are in [`docs/`](docs/README.md): [how the code fits together](docs/notes/CODEBASE.md), and notes on every finding and fix.
 
 ## Building from source
 

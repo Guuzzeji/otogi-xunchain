@@ -15,7 +15,7 @@ The toolkit's APU drives audio through XAudio2 on Windows (`apu/apu_xaudio2.c`),
 - Files that use it: `build.zig`, `src/apu_sdl3.c`, `xboxrecomp/src/apu/apu_xaudio2.c`.
 
 ## Details
-- Why: ROADMAP's next-steps list has "Audio: APU to XAudio2" (the toolkit's own audio path, reused as it is). `../core-game/audio-xaudio2.md`: "already worked through the emulated
+- Why: the original roadmap's next-steps list has "Audio: APU to XAudio2" (the toolkit's own audio path, reused as it is). `../core-game/audio-xaudio2.md`: "already worked through the emulated
   APU and XAudio2 (`RECOMP_AC97_READY`); title music and movie sound play."
 - Commit `fa4dbca` says "XAudio2 still plays" after the move to SDL3 for input and window.
 - `build.zig` `toolkit_windows` also lists `apu/apu_sdl2.c`, but its whole body is inside `#if !defined(_WIN32)`,

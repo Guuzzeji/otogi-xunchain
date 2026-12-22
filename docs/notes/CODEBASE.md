@@ -21,7 +21,7 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
   (kernel, APU audio, USB pads, NV2A helpers). Reuse it; don't rewrite or reformat it.
 - `seeds/manual.h`: which guest functions the host replaces or wraps; the lifter reads it (`--exclude-manual`).
 - `settings.ini`: the template the launcher installs, one comment block per setting.
-- `src/`: the game's host. `setup/`: the launcher. `docs/`: these notes, the roadmap, screenshots.
+- `src/`: the game's host. `setup/`: the launcher. `docs/`: these notes and the screenshots.
 - `.github/`: CI (`ci.yml`), the PR check (`pr.yml`), the release (`release.yml`), `check-baseline.sh`.
 - `.claude/skills/`: `notes`, `readme`, `ux-review`, `vm-testing`.
 

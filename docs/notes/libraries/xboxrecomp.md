@@ -9,7 +9,7 @@ id, ABI analysis, C translator) plus C runtime (kernel, APU, NV2A, D3D8, input, 
 git subtree of upstream v0.16. Reuse it; do not rewrite or reformat it.
 
 ## Where
-- Subtree: `xboxrecomp/`, upstream `https://github.com/sp00nznet/xboxrecomp` at v0.16.0 (ROADMAP M0 step 1:
+- Subtree: `xboxrecomp/`, upstream `https://github.com/sp00nznet/xboxrecomp` at v0.16.0 (the original roadmap M0 step 1:
   `git subtree add --prefix xboxrecomp ... v0.16.0 --squash`). Squash commit `da52cb2` ("Squashed 'xboxrecomp/'
   content from commit f0f8a46"), merged as `9e3a69e`, both 2026-11-01 per `git log -- xboxrecomp`.
 - C runtime build: `build.zig` `toolkit_c`, `toolkit_windows`, `toolkit_posix` lists, with the include paths
@@ -20,7 +20,7 @@ git subtree of upstream v0.16. Reuse it; do not rewrite or reformat it.
   `src/pad.zig`, `src/apu_sdl3.c`, `src/linux_stubs.c`, `src/recomp/gen/` (generated).
 
 ## Details
-- Why: ROADMAP "Decisions": "xboxrecomp goes in as a `git subtree` of upstream **v0.16** at `xboxrecomp/`. Port
+- Why: the original roadmap "Decisions": "xboxrecomp goes in as a `git subtree` of upstream **v0.16** at `xboxrecomp/`. Port
   Sneak King toolkit patches only when Otogi hits the same bug." README: "The toolkit does the hard part: parsing the
   XBE, lifting thousands of x86 functions to C, and standing in for the Xbox kernel, audio and controllers."
 - Toolkit runs under `zig cc` with no patches (`../toolchain/`).
@@ -36,4 +36,4 @@ git subtree of upstream v0.16. Reuse it; do not rewrite or reformat it.
 ## Open
 - Upstream toolkit fixes are not pulled in automatically; a subtree update is a manual step (not recorded).
 - Lifter gaps (`/* mnemonic */` holes) were fixed in `xboxrecomp/tools/recomp/translator.py` for Sneak King
-  (ROADMAP M2); whether any change has been made for Otogi is not recorded here.
+  (the original roadmap M2); whether any change has been made for Otogi is not recorded here.

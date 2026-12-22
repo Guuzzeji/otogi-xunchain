@@ -18,7 +18,7 @@ Read the part, then the source, and fix whatever differs:
 | Play it (Windows, Linux) | the launcher's pages in `setup/ui/launcher.rml` and `setup/main.zig`, release asset names in `.github/workflows/release.yml` |
 | Settings table | `settings.ini` (every key, its values and comment) and `logic.known` in `setup/logic.zig` |
 | Controls | `src/input.zig` (keys, Back+Start), `src/pad.zig` (pad mapping), `src/settings_menu.zig` and `src/debug_menu.zig` (menu keys), `mouse_map` |
-| Status, Known issues | `docs/ROADMAP.md`, open issues (`gh issue list`), what was tested |
+| Status, Known issues | `CHANGELOG.md`, open issues (`gh issue list`), what was tested |
 | Building from source | `build.zig` steps, `CLAUDE.md` Build |
 
 Also: every relative link and image path resolves (`ls` it), and GitHub links point at

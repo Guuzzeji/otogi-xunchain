@@ -18,7 +18,7 @@ Zig 0.17.0 is the build system (`build.zig`), the host language (`src/*.zig`, `s
 - Files that use it: `build.zig`, `build.zig.zon`, `src/*.zig`, `setup/*.zig`, `src/host.zig`.
 
 ## Details
-- Why: ROADMAP "Decisions" lists Zig for the build ("`zig cc` compiles the toolkit C and the lifted C, so no VS
+- Why: the original roadmap "Decisions" lists Zig for the build ("`zig cc` compiles the toolkit C and the lifted C, so no VS
   install is needed"), the host `main`, the manual overrides, the ANGLE renderer HLE, the ISO extractor and the setup GUI.
 - Toolkit C under `zig cc`: "All 61 Windows toolkit C files build under `zig cc` (`x86_64-windows-gnu`) with no
   toolkit patches" (`../toolchain/`).
@@ -34,6 +34,6 @@ Zig 0.17.0 is the build system (`build.zig`), the host language (`src/*.zig`, `s
 - Why not later versions: not recorded.
 
 ## Open
-- ROADMAP "Known risks" asked whether `zig cc` could build the toolkit (decided in M0: it can).
-- Zig translate-c may fail on `recomp_types.h` macros (`MEM`, `ICALL`); ROADMAP suggests a C shim. Not recorded as
+- the original roadmap "Known risks" asked whether `zig cc` could build the toolkit (decided in M0: it can).
+- Zig translate-c may fail on `recomp_types.h` macros (`MEM`, `ICALL`); the original roadmap suggests a C shim. Not recorded as
   having happened.

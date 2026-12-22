@@ -19,7 +19,7 @@ small. Licence: SIL Open Font License 1.1.
 - Files that use it: `build.zig`, `setup/main.zig`, `setup/assets/README.md`, `src/ui.zig`.
 
 ## Details
-- Why: not recorded. (ROADMAP M7 asks for "an OG Xbox green look over Otogi's art"; no source ties the font to that.)
+- Why: not recorded. (the original roadmap M7 asks for "an OG Xbox green look over Otogi's art"; no source ties the font to that.)
 - Subset size: "subset to 130 KB with fontTools" (`../launcher/`).
 - Segoe UI and Consolas are the Windows UI fonts; Linux uses fontconfig instead (see mesa-and-system-libs-linux.md).
 - Running the subset command needs Python with `fontTools` installed; it is not in the lifter's `.venv` (not recorded

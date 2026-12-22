@@ -22,7 +22,7 @@ SDL mingw zip. fontconfig picks the UI fonts. SteamOS ships the libraries but no
   it beside the exe").
 
 ## Details
-- Why: ROADMAP M8 "Decisions (user confirmed)": "a native port, not Proton". Game: "the system's SDL3, EGL and GL ES (Mesa)
+- Why: the original roadmap M8 "Decisions (user confirmed)": "a native port, not Proton". Game: "the system's SDL3, EGL and GL ES (Mesa)
   in place of ANGLE, audio on SDL3."
 - SteamOS: "SteamOS has them already: install nothing" (README). Headers were missing and the launcher stopped with
   MissingLibraries until 2f4c27d (commit message).

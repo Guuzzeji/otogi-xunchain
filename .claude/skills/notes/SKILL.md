@@ -67,5 +67,5 @@ Function names a note quotes should still grep in `src/` or `setup/`; if one was
 
 ## 5. Other files
 
-- `CLAUDE.md` points here; `docs/ROADMAP.md` gets a line when a milestone's status changes.
+- `CLAUDE.md` points here.
 - Player-facing change (settings, controls, install, features)? Run the `readme` skill too.

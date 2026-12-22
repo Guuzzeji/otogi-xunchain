@@ -17,7 +17,7 @@ its default module set. Not a separate app dependency.
   `setup/window_sdl.cpp`. Fonts: `setup/assets/ShipporiMinchoB1-Bold.ttf` (see shippori-mincho-font.md).
 
 ## Details
-- Why: ROADMAP M7 "Decisions": "UI: RmlUi 6.3 + FreeType, built by `zig c++`". `../launcher/` notes: "RmlUi and FreeType were lazy
+- Why: the original roadmap M7 "Decisions": "UI: RmlUi 6.3 + FreeType, built by `zig c++`". `../launcher/` notes: "RmlUi and FreeType were lazy
   packages while only the launcher used them; the game needs them now, so every build fetches them."
 - License: FreeType License (FTL), with its notice in `setup/assets/THIRD-PARTY-NOTICES.txt`. README's License section
   carries the FreeType copyright line.
