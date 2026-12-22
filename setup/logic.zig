@@ -383,7 +383,7 @@ const kb_rows = [_]struct { f32, f32, []const Cap }{
     .{ 21.5, 2.25, &.{.{ "+", 87, 1 }} },
     .{ 21.5, 4.25, &.{.{ "Enter", 88, 1 }} },
 };
-const kb_unit = 34; // dp a key width
+const kb_unit = 35; // dp a key width
 const kb_height: f32 = 6.25 * kb_unit;
 /// The callouts under the keyboard: indexes in `controls`, by column. The
 /// left stick (walk), the right stick (camera); the face and shoulder
@@ -394,7 +394,7 @@ fn kbMapRml(w: *std.Io.Writer) !void {
     try w.print("<div class=\"kbmap\" style=\"height: {d}dp;\">", .{kb_height + 24 + 8 * 46});
     for (kb_cols, 0..) |col, c| for (col, 0..) |ci, r| {
         const id = controls[ci].id;
-        try w.print("<div class=\"btn kcall\" id=\"kb-key_{s}\" style=\"left: {d}dp; top: {d}dp;\" onclick=\"bind:key_{s}\"><span class=\"act\">{s}</span><span class=\"kv\" id=\"bind-key_{s}\"></span></div>", .{ id, c * 257, kb_height + 24 + 46 * @as(f32, @floatFromInt(r)), id, controls[ci].label, id });
+        try w.print("<div class=\"btn kcall\" id=\"kb-key_{s}\" style=\"left: {d}dp; top: {d}dp;\" onclick=\"bind:key_{s}\"><span class=\"act\">{s}</span><span class=\"kv\" id=\"bind-key_{s}\"></span></div>", .{ id, c * 262, kb_height + 24 + 46 * @as(f32, @floatFromInt(r)), id, controls[ci].label, id });
     };
     try w.writeAll("<div class=\"kbd\">");
     for (kb_rows) |row| {
