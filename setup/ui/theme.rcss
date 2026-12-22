@@ -181,11 +181,42 @@ h4 { font-weight: bold; font-size: 13dp; letter-spacing: 1dp; color: #d4a84b; ma
 .cols { display: flex; flex-direction: row; }
 .cols .col { flex: 1; min-width: 0; }
 .cols .col + .col { margin-left: 16dp; }
-/* A column whose card grows to the other column's height (Install's log). */
-.col.fill { display: flex; flex-direction: column; }
-.col.fill > .card { flex: 1 1 auto; display: flex; flex-direction: column; }
-.col.fill #log { flex: 1 1 0; height: auto; min-height: 160dp; }
 .gap { height: 10dp; }
+/* A quiet text button: secondary choices that need not shout. */
+.link { display: inline-block; padding: 6dp 8dp; border-radius: 4dp; font-size: 13dp; color: #d4a84b; tab-index: auto; nav: auto; transition: color background-color 0.15s cubic-out; }
+.link:hover { color: #f2cd6e; background-color: #ffffff0a; }
+.link:focus-visible { color: #fff; background-color: #d4a84b26; box-shadow: #f2cd6e 0 0 0 2dp; }
+
+/* ── Install: one state at a time, only what it needs (main.zig drawInstall) ─ */
+.inst { max-width: 760dp; }
+#page-install .show-setup, #page-install .show-run, #page-install .show-log, #page-install .typed { display: none; }
+#page-install.setup .show-setup, #page-install.logs .show-log, #page-install.typing .typed { display: block; }
+#page-install.building .show-run, #page-install.done .show-run, #page-install.failed .show-run { display: block; }
+#page-install.done #stop, #page-install.failed #stop, #page-install.done progress, #page-install.done .steps, #page-install.done #run-card > .actions { display: none; }
+.card.pick { display: flex; flex-direction: row; align-items: center; padding: 20dp 22dp; }
+.card.pick .what { flex: 1; min-width: 0; margin-right: 16dp; }
+.card.pick .kicker { font-size: 11dp; letter-spacing: 2dp; color: #d4a84b; font-weight: bold; }
+.card.pick .name { font-family: "Shippori Mincho B1"; font-size: 20dp; color: #f2ead8; margin: 4dp 0 3dp; white-space: nowrap; overflow: hidden; }
+.card.pick.quiet { background-color: transparent; border-color: #231a10; padding: 12dp 22dp; }
+.path-line { font-family: "Consolas"; font-size: 13dp; color: #c9bea7; margin: 4dp 0 2dp; white-space: nowrap; overflow: hidden; }
+/* The disc's state at a glance: a gold check, a red mark, or nothing yet. */
+.card.pick .icon.state { flex: 0 0 auto; width: 40dp; height: 40dp; line-height: 40dp; margin-right: 16dp; border-radius: 20dp; text-align: center; font-family: "Segoe MDL2 Assets"; font-size: 18dp; font-weight: bold; display: none; }
+#disc-card.ok, #disc-card.warn { border-color: #6b5326; }
+#disc-card.ok .icon.state { display: block; background-color: #d4a84b; color: #1a1208; }
+#disc-card.warn .icon.state { display: block; background-color: #2a2114; border: 1dp #d4a84b; color: #f2cd6e; }
+#disc-card.bad { border-color: #8a2a22; }
+#disc-card.bad .icon.state { display: block; background-color: #8a2a22; color: #fff; }
+.typed { margin-bottom: 14dp; }
+.typed input.text { display: block; width: 100%; margin-bottom: 8dp; }
+.foot-links { display: flex; flex-direction: row; justify-content: space-between; align-items: center; margin-top: 10dp; }
+#run-card { padding: 22dp 24dp; }
+#run-card .now { font-family: "Shippori Mincho B1"; font-size: 22dp; color: #f2ead8; }
+#run-card .now .small { display: block; margin-top: 4dp; font-family: "Segoe UI"; color: #a3967f; }
+#run-card .actions { margin-top: 14dp; }
+#run-card #build-result .play { margin-right: 6dp; }
+#page-install.failed #run-card { border-color: #8a2a22; border-left: 3dp #ff7b6b; }
+#page-install.done #run-card { border-color: #6b5326; border-left: 3dp #f2cd6e; }
+.show-log #log { height: 300dp; }
 
 /* ── Buttons: lacquer plates, gold when focused ───────────────────────── */
 .btn {
@@ -443,6 +474,9 @@ scrollbarhorizontal sliderarrowdec, scrollbarhorizontal sliderarrowinc { width: 
 .save .meta { color: #8f826d; font-size: 12dp; margin-left: 18dp; }
 .path { box-sizing: border-box; height: 40dp; line-height: 22dp; overflow: hidden; white-space: nowrap; padding: 9dp 12dp; border-radius: 4dp; background-color: #070504; border: 1dp #2b2116; font-family: "Consolas"; font-size: 13dp; color: #d6cbb3; }
 
+/* Release notes take the focus one card at a time, so a pad can scroll through them. */
+.card.release { tab-index: auto; nav: vertical; transition: border-color 0.18s cubic-out; }
+.card.release:focus-visible { border-color: #f2cd6e; }
 .release h3 { margin-bottom: 2dp; }
 .release .when { color: #8f826d; font-size: 12dp; margin-bottom: 6dp; }
 .release p { margin: 3dp 0; color: #ddd3bd; }

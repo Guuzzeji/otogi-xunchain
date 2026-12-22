@@ -33,8 +33,13 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 - A new Quit button at the bottom of the launcher's list asks first, and warns if the game is still building.
 - In SteamOS Game Mode the launcher fills the screen without a title bar, scales to the screen, and A on a text
   field opens Steam's on-screen keyboard.
+- The launcher's Install page shows one step at a time: your disc and a big Build button; then the step it is on
+  and the time left; then Play. The log stays out of the way unless the build fails (it opens with Try again
+  and Report) or you ask for it.
+- What's new and the release notes on Play can be scrolled with a controller.
 
 ### Fixed
+- Linux: the arrow on the launcher's version button and the icons on the Saves page showed as empty boxes.
 - Linux: the launcher no longer crashes at "Download Zig and libraries" when started from the Steam Deck's
   desktop (KDE) or another Wayland desktop (issue #49). The game had the same crash waiting for it and is fixed too.
 - Linux: the build keeps Zig's downloads in the install's `build` folder, as on Windows, instead of `~/.cache/zig`.

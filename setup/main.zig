@@ -210,24 +210,15 @@ const embedded = .{
     .{ "ShipporiMinchoB1-Bold.ttf", @embedFile("assets/ShipporiMinchoB1-Bold.ttf") },
 };
 
-/// The page's icons are Segoe MDL2 Assets code points (Windows only, not ours
-/// to ship). On Linux: Unicode symbols, drawn by a system font that has them all
-/// (fontconfig, under the MDL2 family name; see main).
-const icon_map = .{
-    .{ "&#xE921;", "&#x2500;" }, .{ "&#xE922;", "&#x25A1;" }, .{ "&#xE8BB;", "&#x2715;" }, // minimize, maximize, close
-    .{ "&#xE768;", "&#x25B6;" }, .{ "&#xE896;", "&#x2193;" }, .{ "&#xE713;", "&#x2699;" }, // play, install, settings
-    .{ "&#xE74E;", "&#x25A3;" }, .{ "&#xE789;", "&#x2605;" }, .{ "&#xE897;", "?" }, // saves, what's new, help
-    .{ "&#xEBE8;", "&#x2691;" }, .{ "&#xE8BD;", "&#x2709;" }, .{ "&#xE7FC;", "&#x25C6;" }, // bug, question, game save
-    .{ "&#xE707;", "&#x25C7;" }, .{ "&#xE70E;", "&#x25B4;" }, .{ "&#xE7E8;", "&#x2715;" }, // stage data, version menu, quit
-};
-const icon_charset = "2500 25a1 2715 25b6 2193 2699 25a3 2605 2691 2709 25c6 25c7 25b4";
-
+/// The page's icons (logic.icon_map) for Linux, at compile time; setRml swaps
+/// the ones in markup made at run time.
+const icon_charset = logic.icon_charset;
 fn icons(comptime s: []const u8) []const u8 {
     if (windows) return s;
     comptime {
         @setEvalBranchQuota(10_000_000);
         var o: []const u8 = s;
-        for (icon_map) |m| {
+        for (logic.icon_map) |m| {
             var buf: [o.len]u8 = undefined;
             const n = std.mem.replace(u8, o, m[0], m[1], &buf);
             const f = buf[0 .. o.len - n * (m[0].len - m[1].len)].*;
@@ -276,10 +267,22 @@ export fn ui_event(cmd: [*:0]const u8, value: [*:0]const u8) void {
 
 const esc = logic.esc;
 
+/// Inner markup of element `id`; on Linux its icons swapped (logic.icon_map).
+/// All markup goes through here, or an icon written in Zig is a box on Linux.
+fn setRml(id: [*:0]const u8, rml: [*:0]const u8) void {
+    const s = std.mem.span(rml);
+    if (windows or std.mem.indexOf(u8, s, "&#xE") == null) return ui_set(id, rml);
+    var out: std.Io.Writer.Allocating = .init(std.heap.page_allocator);
+    defer out.deinit();
+    logic.mapIcons(&out.writer, s) catch return;
+    out.writer.writeByte(0) catch return;
+    ui_set(id, @ptrCast(out.written().ptr));
+}
+
 /// Inner markup of element `id`, formatted. window.cpp skips it if unchanged.
 fn set(id: [*:0]const u8, comptime f: []const u8, args: anytype) void {
     var buf: [16 * 1024]u8 = undefined;
-    ui_set(id, std.fmt.bufPrintSentinel(&buf, f, args, 0) catch return);
+    setRml(id, std.fmt.bufPrintSentinel(&buf, f, args, 0) catch return);
 }
 
 fn attr(id: [*:0]const u8, name: [*:0]const u8, comptime f: []const u8, args: anytype) void {
@@ -377,6 +380,7 @@ pub fn main(init: std.process.Init) !void {
 }
 
 const Page = enum { play, install, settings, saves, news, help };
+const InstallState = enum { setup, building, done, failed };
 const cycle = logic.cycle;
 
 const Ui = struct {
@@ -406,6 +410,12 @@ const Ui = struct {
     ver_shown: ?[*]const u8 = null,
     /// The Settings page's tab (the pause menu's, logic.tabOf).
     tab: logic.Tab = .display,
+    /// Install: back to setup from done or failed (to change the disc or the
+    /// folder); the path fields shown; the log shown; the state last drawn.
+    reinstall: bool = false,
+    type_paths: bool = false,
+    show_log: bool = false,
+    inst_shown: ?InstallState = null,
     /// The quit question is open; Yes was picked.
     confirm: bool = false,
     quit: bool = false,
@@ -561,7 +571,16 @@ const Ui = struct {
             const now = GetTickCount64();
             if (busy) {
                 if (now - cancel_armed_at < 3000) stopBuild() else cancel_armed_at = now;
-            } else if (u.usable() or u.extracted) u.start();
+            } else if (u.usable() or u.extracted) {
+                u.reinstall = false;
+                u.start();
+            }
+        } else if (eql(u8, cmd, "reinstall")) {
+            u.reinstall = true;
+        } else if (eql(u8, cmd, "type-paths")) {
+            u.type_paths = !u.type_paths;
+        } else if (eql(u8, cmd, "log-toggle")) {
+            u.show_log = !u.show_log;
         } else if (eql(u8, cmd, "copy-log")) {
             _ = u.copyLog("setup.log");
             u.copied_at = GetTickCount64();
@@ -679,70 +698,108 @@ const Ui = struct {
         });
     }
 
+    /// Install shows one state at a time, and only what it needs: setup (the
+    /// disc, the folder, Build), building (the step, time left, Stop), done
+    /// (Play) or failed (why, Try again, Report, and the log, shown at once).
+    fn installState(u: *Ui, busy: bool) InstallState {
+        if (busy) return .building;
+        if (u.reinstall) return .setup;
+        if (result == .failed) return .failed;
+        return if (result == .ok or u.built) .done else .setup;
+    }
+
     fn drawInstall(u: *Ui, busy: bool, b: []u8) void {
         const now = GetTickCount64();
+        const st = u.installState(busy);
+        inline for (.{ "setup", "building", "done", "failed" }) |s| ui_class("page-install", s, st == @field(@TypeOf(st), s));
+        ui_class("page-install", "logs", st == .failed or (u.show_log and st != .setup));
+        ui_class("page-install", "typing", u.type_paths);
+        if (st != u.inst_shown) { // its controls were just shown or hidden: the focus goes into what is left
+            if (u.inst_shown != null and u.page == .install) u.focusLater("page-install", .{}, false);
+            u.inst_shown = st;
+        }
+        var eta: [32]u8 = undefined;
+        set("inst-title", "{s}", .{switch (st) {
+            .setup => "Install",
+            .building => "Building Otogi",
+            .done => "Otogi is ready",
+            .failed => "The build stopped",
+        }});
+        set("inst-lede", "{s}", .{switch (st) {
+            .setup => "Builds Otogi for this PC from your own disc. Choose the disc image; the rest is automatic.",
+            .building => "You can use the rest of the launcher meanwhile. Closing it stops the build.",
+            .done => "Built from your disc. Your saves and settings stay when you build again.",
+            .failed => "Nothing is lost: Try again keeps every finished step.",
+        }});
+
+        // Setup: the disc's name and state, big; the folder, one quiet line.
         ui_value("iso", &iso_buf);
         ui_value("out", &out_buf);
-        ui_attr("iso", "disabled", if (busy) "" else null);
-        ui_attr("out", "disabled", if (busy) "" else null);
-        set("iso-status", "{s}", .{switch (u.disc) {
-            .none => if (u.extracted) "<span class=\"good\">Already extracted: the disc is not needed again.</span>" else "<span class=\"muted\">Pick the .iso file, or the default.xbe in a folder of the disc's files.</span>",
-            .unreadable => "<span class=\"bad\">Cannot read an Xbox game from this. Pick an .iso (redump or XISO), or the default.xbe in a folder of the disc's files.</span>",
+        const iso = std.mem.sliceTo(&iso_buf, 0);
+        set("iso-name", "{f}", .{esc(if (iso.len != 0) std.fs.path.basename(iso) else if (u.extracted) "Already extracted" else "None chosen")});
+        const look: []const u8 = switch (u.disc) {
+            .none => if (u.extracted) "ok" else "",
+            .unreadable => "bad",
             .read => |x| switch (x) {
-                .match => "<span class=\"good\">Otogi (USA): verified</span>",
-                .media_patched => "<span class=\"good\">Otogi (USA): verified. Its default.xbe has the media patch XISO tools add; the build undoes it.</span>",
-                .other_dump => "<span class=\"gold\">Otogi (USA), but its default.xbe differs from the known good dump: it was modified or misread. You can still build, and it usually plays fine. If the build fails or the game misbehaves, try a fresh dump, and say so if you report it.</span>",
+                .match, .media_patched => "ok",
+                .other_dump => "warn",
+                .wrong_game => "bad",
+            },
+        };
+        inline for (.{ "ok", "warn", "bad" }) |c| ui_class("disc-card", c, std.mem.eql(u8, look, c));
+        set("disc-icon", "{s}", .{if (std.mem.eql(u8, look, "bad")) "&#xE783;" else if (look.len != 0) "&#xE73E;" else ""});
+        set("iso-btn", "{s}", .{if (iso.len == 0 and !u.extracted) "Choose&#x2026;" else "Change&#x2026;"});
+        ui_class("iso-btn", "primary", iso.len == 0 and !u.extracted);
+        set("iso-status", "{s}", .{switch (u.disc) {
+            .none => if (u.extracted) "<span class=\"muted\">The disc is not needed again.</span>" else "<span class=\"muted\">An .iso of your Otogi: Myth of Demons (USA) disc, or the default.xbe in a folder of its files.</span>",
+            .unreadable => "<span class=\"bad\">Not an Xbox game. Choose an .iso (redump or XISO), or the default.xbe in a folder of the disc's files.</span>",
+            .read => |x| switch (x) {
+                .match => "<span class=\"good\">Otogi (USA), verified</span>",
+                .media_patched => "<span class=\"good\">Otogi (USA), verified. Its XISO media patch is undone in the build.</span>",
+                .other_dump => "<span class=\"gold\">Otogi (USA), but not the known good dump: it was modified or misread. It usually builds and plays fine; if not, try a fresh dump.</span>",
                 .wrong_game => "<span class=\"bad\">Not Otogi: Myth of Demons (USA). Other games and the Japanese release are not supported.</span>",
             },
         }});
-        if (u.free_gb) |f|
-            set("out-status", "<span class=\"{s}\">{d} GB free on this drive, {d} GB needed.</span>{s}", .{ if (f < need_gb) "bad" else "muted", f, need_gb, if (ram_gb != 0 and ram_gb < 16) " <span class=\"gold\">Under 16 GB of RAM: the compile runs one job at a time and takes longer.</span>" else "" })
-        else
-            set("out-status", "", .{});
-
-        const armed = busy and now - cancel_armed_at < 3000;
-        const can = busy or u.usable() or u.extracted;
-        ui_class("build", "busy", busy);
+        set("out-path", "{f}", .{esc(std.mem.sliceTo(&out_buf, 0))});
+        // Free space and RAM only when they are a problem.
+        const short = if (u.free_gb) |f| f < need_gb else false;
+        if (short) set("out-status", "<span class=\"bad\">{d} GB free on this drive; {d} GB needed.</span>", .{ u.free_gb.?, need_gb })
+        else if (ram_gb != 0 and ram_gb < 16) set("out-status", "<span class=\"gold\">Under 16 GB of RAM: the compile takes longer.</span>", .{})
+        else set("out-status", "", .{});
+        const can = u.usable() or u.extracted;
         ui_class("build", "off", !can);
-        set("build", "{s}", .{if (busy and cancel.load(.acquire)) "STOPPING..." else if (armed) "CLICK AGAIN TO STOP" else if (busy) "STOP THE BUILD" else if (!can) "PICK YOUR DISC IMAGE FIRST" else if (result == .failed) "TRY AGAIN" else if (u.built) "BUILD AGAIN" else "BUILD THE GAME"});
-        var eta: [32]u8 = undefined;
-        if (busy)
-            set("eta", "{s} left", .{approx(&eta, secsLeft())})
-        else if (can and result != .ok)
-            set("eta", "Takes {s}, most of it translating and compiling.", .{approx(&eta, estimateFromStamps(u.io))})
-        else
-            set("eta", "", .{});
+        set("build", "{s}", .{if (!can) "CHOOSE YOUR DISC IMAGE FIRST" else if (u.built) "BUILD AGAIN" else "BUILD THE GAME"});
+        set("eta", "{s}", .{if (can) std.fmt.bufPrint(b, "Takes {s}.", .{approx(&eta, estimateFromStamps(u.io))}) catch "" else ""});
+        set("type-btn", "{s}", .{if (u.type_paths) "Hide the paths" else "Type the paths instead"});
 
-        // Progress: filled by time, not by step count: the compile is most of it.
+        // Building, done, failed: the step in words, the bar filled by time (the compile is most of it).
         const at = step_at.load(.acquire);
-        const started = busy or result != .none;
         var total: f32 = 0;
         for (step_left) |v| total += v;
-        const frac: f32 = if (result == .ok) 1 else if (!started or total == 0) 0 else std.math.clamp(1 - secsLeft() / total, 0, 1);
+        const frac: f32 = if (result == .ok) 1 else if (total == 0) 0 else std.math.clamp(1 - secsLeft() / total, 0, 1);
         attr("progress", "value", "{d:.3}", .{frac});
-        const end = if (busy) now else finished_ms;
-        const secs = (end -| started_ms) / 1000;
-        if (started)
-            set("progress-label", "{s} &#x2014; {d}:{d:0>2}", .{ switch (result) {
-                .ok => "Done",
-                .failed => "Stopped",
-                .none => steps[@min(at, steps.len - 1)],
-            }, secs / 60, secs % 60 })
-        else
-            set("progress-label", "<span class=\"muted\">Not started.</span>", .{});
+        const secs = ((if (busy) now else finished_ms) -| started_ms) / 1000;
+        switch (st) {
+            .building => set("progress-label", "{s}<span class=\"small\">{d}:{d:0>2} so far, {s} left</span>", .{ steps[@min(at, steps.len - 1)], secs / 60, secs % 60, approx(&eta, secsLeft()) }),
+            .failed => set("progress-label", "Stopped at: {s}<span class=\"small\">after {d}:{d:0>2}</span>", .{ steps[@min(at, steps.len - 1)], secs / 60, secs % 60 }),
+            .done => set("progress-label", "Ready to play", .{}),
+            .setup => {},
+        }
         var w: std.Io.Writer = .fixed(b);
         for (steps, 0..) |s, i| {
-            const state = if (!started) "" else if (result == .ok or i < at) "done" else if (i == at) (if (result == .failed) "failed" else "now") else "";
+            const state = if (result == .ok or i < at) "done" else if (i == at) (if (result == .failed) "failed" else "now") else "";
             w.print("<div class=\"step {s}\"><div class=\"dot\"/><span class=\"label\">{s}</span></div>", .{ state, s }) catch break;
         }
         w.writeByte(0) catch {};
-        ui_set("steps", @ptrCast(w.buffered().ptr));
-        if (result == .ok)
-            set("build-result", "<div class=\"gap\"/><p class=\"good\">Otogi is ready.</p><div class=\"gap\"/><div class=\"btn primary\" onclick=\"play-main\">Play</div><div class=\"btn\" onclick=\"open-out\">Open folder</div><div class=\"btn\" onclick=\"page\" value=\"settings\">Settings</div>", .{})
-        else if (result == .failed)
-            set("build-result", "<div class=\"gap\"/><p class=\"bad\">{f}</p><p class=\"muted small\">Try again keeps the finished steps. If it keeps failing, report it: the log goes with it.</p><div class=\"btn\" onclick=\"report\" value=\"build\">Report this on GitHub</div>", .{esc(std.mem.sliceTo(&fail_msg, 0))})
-        else
-            set("build-result", "", .{});
+        setRml("steps", @ptrCast(w.buffered().ptr));
+        switch (st) {
+            .done => set("build-result", "<div class=\"row actions\"><div class=\"play\" onclick=\"play-main\">PLAY</div><div class=\"btn\" onclick=\"open-out\">Open folder</div><div class=\"grow\"/><div class=\"link\" onclick=\"reinstall\">Build again&#x2026;</div></div>", .{}),
+            .failed => set("build-result", "<div class=\"gap\"/><p class=\"bad\">{f}</p><div class=\"row actions\"><div class=\"btn primary\" onclick=\"build\">Try again</div><div class=\"btn\" onclick=\"report\" value=\"build\">Report on GitHub</div><div class=\"grow\"/><div class=\"link\" onclick=\"reinstall\">Change the disc or folder</div></div>", .{esc(std.mem.sliceTo(&fail_msg, 0))}),
+            else => set("build-result", "", .{}),
+        }
+        const armed = busy and now - cancel_armed_at < 3000;
+        set("stop", "{s}", .{if (busy and cancel.load(.acquire)) "Stopping&#x2026;" else if (armed) "Press again to stop" else "Stop the build"});
+        set("log-btn", "{s}", .{if (st == .failed) "" else if (u.show_log) "Hide the log" else "Show the log"});
 
         set("copied", "{s}", .{if (now - u.copied_at < 2000 and u.copied_at != 0) "<span class=\"good\">Copied. Paste it into your report.</span>" else "Send this with any problem report."});
         set("sysline", "launcher {s} &#x2014; {f}", .{ version, esc(std.mem.span(win_gpu_name())) });
@@ -855,7 +912,7 @@ const Ui = struct {
         var out: std.Io.Writer.Allocating = .init(a);
         logic.formRml(&out.writer, rows.items, modes[0..modes_len], false) catch return;
         out.writer.writeByte(0) catch return;
-        ui_set("settings-list", @ptrCast(out.written().ptr));
+        setRml("settings-list", @ptrCast(out.written().ptr));
         logic.formValues(rows.items, modes[0..modes_len], u.res_custom);
 
         var v: [600]u8 = undefined;
@@ -925,7 +982,7 @@ const Ui = struct {
         }
         if (saves.items.len == 0) w.writeAll("<p class=\"muted\">No saves yet. They appear here once you save in the game.</p>") catch return;
         w.writeByte(0) catch return;
-        ui_set("saves-list", @ptrCast(out.written().ptr));
+        setRml("saves-list", @ptrCast(out.written().ptr));
         if (games == 0) {
             set("tile-saves-title", "No saves yet", .{});
             set("tile-saves-text", "Saved games appear here.", .{});
@@ -991,7 +1048,7 @@ const Ui = struct {
                 notes.writer.print("<h3>What's in v{s}</h3><div class=\"when\">{f}</div>", .{ build_info.version, esc(if (r.published_at) |d| d[0..@min(10, d.len)] else "") }) catch {};
                 logic.notesRml(&notes.writer, r.body orelse "") catch {};
                 notes.writer.writeByte(0) catch {};
-                ui_set("play-notes", @ptrCast(notes.written().ptr));
+                setRml("play-notes", @ptrCast(notes.written().ptr));
             }
             w.print("<div class=\"card release\"><h3>v{f}{s}</h3><div class=\"when\">{f}</div>", .{ esc(tag), if (is_now) "<span class=\"tag now\">INSTALLED</span>" else if (is_new) "<span class=\"tag new\">NEW</span>" else "", esc(if (r.published_at) |d| d[0..@min(10, d.len)] else "") }) catch return;
             logic.notesRml(w, r.body orelse "") catch return;
@@ -999,7 +1056,7 @@ const Ui = struct {
         }
         if (shown == 0) w.writeAll("<div class=\"card\"><p class=\"muted\">No releases yet.</p></div>") catch return;
         w.writeByte(0) catch return;
-        ui_set("releases", @ptrCast(out.written().ptr));
+        setRml("releases", @ptrCast(out.written().ptr));
 
         if (news.latest) |l| {
             const tag = std.mem.trimStart(u8, l.tag_name, "v");
@@ -1037,7 +1094,7 @@ const Ui = struct {
                 }) catch return;
             }
             w.writeByte(0) catch return;
-            ui_set("ver-menu", @ptrCast(out.written().ptr));
+            setRml("ver-menu", @ptrCast(out.written().ptr));
             ui_class("ver", "hidden", rows < 2);
         }
         set("ver-btn", "v{f}<span class=\"icon\">&#xE70E;</span>", .{esc(u.picked)});
@@ -1133,7 +1190,7 @@ fn saveName(io: Io, a: std.mem.Allocator, dir: Io.Dir) ?[]const u8 {
 
 /// The last 400 lines of `text`, escaped, into element `id` (a log view).
 fn showLog(gpa: std.mem.Allocator, id: [*:0]const u8, log_text: []const u8, empty: [*:0]const u8) void {
-    if (log_text.len == 0) return ui_set(id, empty);
+    if (log_text.len == 0) return setRml(id, empty);
     var lines: usize = 0;
     var i = log_text.len;
     while (i > 0 and lines < 400) : (i -= 1) if (log_text[i - 1] == '\n') {
@@ -1143,7 +1200,7 @@ fn showLog(gpa: std.mem.Allocator, id: [*:0]const u8, log_text: []const u8, empt
     defer out.deinit();
     logic.escape(&out.writer, log_text[i..]) catch return;
     out.writer.writeByte(0) catch return;
-    ui_set(id, @ptrCast(out.written().ptr));
+    setRml(id, @ptrCast(out.written().ptr));
 }
 
 /// "2026-11-14 18:03" (UTC) from file-time nanoseconds.

@@ -694,6 +694,16 @@
 - Look: gold (#d4a84b, #f2cd6e) on warm ink, crimson only for PLAY, which "breathes" (a background-color
   animation) while focused. Pages fade and rise in (`animation` on `.page.shown`, so it restarts each time a page
   is shown); toasts and the version list slide; the tile lifts with a `transform` transition.
+- Install is one state at a time (`Ui.installState`: setup, building, done, failed; a class on `#page-install`
+  picks what shows). The log card shows on a failure or on "Show the log"; the path fields only on "Type the paths
+  instead". "Build again..." / "Change the disc or folder" go back to setup (`Ui.reinstall`). When the state
+  changes, the focus goes into what is left (its controls may just have been hidden).
+- Icons on Linux: `logic.icon_map` swaps each MDL2 code point for a Unicode symbol, at compile time in
+  `launcher.rml` and at run time (`setRml`, which all of main.zig's markup goes through) in markup built in Zig.
+  Before, only `launcher.rml` was swapped, so the version button's arrow and the Saves rows' icons were boxes on
+  Linux. A test in `logic.zig` fails for an icon in `launcher.rml` or `main.zig` without a line in the map, or
+  whose symbol is not in `icon_charset` (what fontconfig is asked to cover). The `ux-review` skill
+  (`.claude/skills/ux-review`) screenshots every page and state on both systems for what a test cannot see.
 - SteamOS Game Mode (`SteamGamepadUI=1` or `XDG_CURRENT_DESKTOP=gamescope`; `OTOGI_CONSOLE=1` forces it, Windows
   too for a look): the body gets class `console` (no title bar), the SDL window goes fullscreen and dp = height /
   800, so a Deck is 1 dp a pixel and a 4K TV is 2.7. A on a text field opens `steam://open/keyboard` (untested: the

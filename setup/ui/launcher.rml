@@ -83,57 +83,65 @@
 			</div>
 
 			<!-- Install -->
-			<div class="page" id="page-install">
-				<h1>Install</h1>
-				<div class="lede">Builds the game from your own disc: extracts it, translates the Xbox code to C and compiles it for your PC.</div>
-				<div class="cols">
-					<div class="col">
-						<div class="card">
-							<h3>Your disc image</h3>
-							<div class="muted small">An ISO (redump or XISO) of your own Otogi: Myth of Demons (USA) disc, or the folder of its files: pick the default.xbe in it.</div>
-							<div class="gap"></div>
-							<div class="row">
-								<input class="text grow" type="text" id="iso" onchange="iso" placeholder="The path of your .iso"/>
-								<div class="btn" onclick="pick-iso">Browse</div>
+			<!-- Install: one state at a time (class setup, building, done or failed on
+			     the page, main.zig drawInstall), only what that state needs. The log
+			     shows on a failure, or when asked for (class logs). -->
+			<div class="page setup" id="page-install">
+				<div class="inst">
+					<h1 id="inst-title">Install</h1>
+					<div class="lede" id="inst-lede"></div>
+
+					<div class="show-setup">
+						<div class="card pick" id="disc-card">
+							<span class="icon state" id="disc-icon"></span>
+							<div class="what">
+								<div class="kicker">YOUR DISC IMAGE</div>
+								<div class="name" id="iso-name"></div>
+								<div class="small" id="iso-status"></div>
 							</div>
-							<div class="gap"></div>
-							<div class="small" id="iso-status"></div>
+							<div class="btn primary" id="iso-btn" onclick="pick-iso">Choose&#x2026;</div>
 						</div>
-						<div class="card">
-							<h3>Install folder</h3>
-							<div class="muted small">The game goes here. Nothing is installed anywhere else.</div>
-							<div class="gap"></div>
-							<div class="row">
-								<input class="text grow" type="text" id="out" onchange="out"/>
-								<div class="btn" onclick="pick-out">Browse</div>
+						<div class="card pick quiet">
+							<div class="what">
+								<div class="kicker">INSTALL FOLDER</div>
+								<div class="path-line" id="out-path"></div>
+								<div class="small" id="out-status"></div>
 							</div>
-							<div class="gap"></div>
-							<div class="small" id="out-status"></div>
+							<div class="btn" onclick="pick-out">Change&#x2026;</div>
+						</div>
+						<div class="typed">
+							<input class="text" type="text" id="iso" onchange="iso" placeholder="The disc image's path: an .iso, or a default.xbe"/>
+							<input class="text" type="text" id="out" onchange="out" placeholder="The install folder's path"/>
 						</div>
 						<div class="play wide" id="build" onclick="build">BUILD THE GAME</div>
-						<div class="muted small" id="eta" style="text-align: center; margin-top: 8dp;"></div>
-						<div class="gap"></div>
-						<div class="card">
-							<h3>Progress</h3>
-							<div class="small" id="progress-label"></div>
-							<progress id="progress" value="0"></progress>
-							<div class="steps" id="steps"></div>
-							<div id="build-result"></div>
+						<div class="foot-links">
+							<span class="muted small" id="eta"></span>
+							<div class="link" id="type-btn" onclick="type-paths">Type the paths instead</div>
 						</div>
 					</div>
-					<div class="col fill">
-						<div class="card">
-							<h3>Log</h3>
-							<div class="row">
-								<div class="btn" onclick="copy-log">Copy log</div>
-								<div class="btn" onclick="open-log">Open log file</div>
-								<div class="muted small grow" id="copied">Send this with any problem report.</div>
-							</div>
-							<div class="gap"></div>
-							<div class="muted small" id="sysline"></div>
-							<div class="gap"></div>
-							<div id="log" class="follow"></div>
+
+					<div class="card show-run" id="run-card">
+						<div class="now" id="progress-label"></div>
+						<progress id="progress" value="0"></progress>
+						<div class="steps" id="steps"></div>
+						<div id="build-result"></div>
+						<div class="row actions">
+							<div class="btn" id="stop" onclick="build">Stop the build</div>
+							<div class="grow"></div>
+							<div class="link" id="log-btn" onclick="log-toggle">Show the log</div>
 						</div>
+					</div>
+
+					<div class="card show-log">
+						<div class="row">
+							<h3 class="grow flush">Log</h3>
+							<div class="btn" onclick="copy-log">Copy</div>
+							<div class="btn" onclick="open-log">Open file</div>
+						</div>
+						<div class="muted small" id="copied">Send this with any problem report.</div>
+						<div class="muted small" id="sysline"></div>
+						<div class="gap"></div>
+						<div id="log" class="follow"></div>
 					</div>
 				</div>
 			</div>
