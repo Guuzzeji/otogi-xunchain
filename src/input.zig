@@ -22,7 +22,7 @@ const State = extern struct { packet: u32 = 0, pad: pad.Pad = .{} };
 
 var mtx: host.Lock = .{};
 var now: pad.Pad = .{}; // every host pad, merged
-var connected = false;
+pub var connected = false; // a host pad is plugged in
 var motors: [2]u16 = .{ 0, 0 }; // what the game last asked for
 var motors_sent: [2]u16 = .{ 0, 0 };
 var pads: [8]?*sdl.SDL_Gamepad = @splat(null);
@@ -106,22 +106,22 @@ pub fn poll(menu_open: bool) void {
         pad.merge(&m, read(p orelse continue));
         any = true;
     }
-    // Back+Start opens and closes the settings page. The game sees neither
-    // button from then until both are let go, and no pad while the page is open.
+    // Back+Start opens and closes the pause menu. The game sees neither
+    // button from then until both are let go, and no pad while the menu is open.
     const combo = m.buttons & 0x30 == 0x30;
     if (combo and !combo_held) settings_menu.open = !settings_menu.open;
     if (combo) combo_held = true;
     if (m.buttons & 0x30 == 0) combo_held = false;
     if (combo_held) m.buttons &= ~@as(u16, 0x30);
     if (settings_menu.open) {
-        // The page's: d-pad or left stick moves, A picks, B closes.
+        // The menu's: d-pad or left stick moves, A picks, B goes back, LB/RB switch tabs.
         var dirs = m.buttons & 0xF;
         const dead = 16000;
         if (m.axes[1] > dead) dirs |= 1; // up (read() flips SDL's Y)
         if (m.axes[1] < -dead) dirs |= 2;
         if (m.axes[0] < -dead) dirs |= 4;
         if (m.axes[0] > dead) dirs |= 8;
-        settings_menu.pad(dirs, m.analog[0] != 0, m.analog[1] != 0);
+        settings_menu.pad(dirs, m.analog[0] != 0, m.analog[1] != 0, m.analog[4] != 0, m.analog[5] != 0);
         m = .{};
     }
     // With a pad in hand the pointer over the game is in the way: hide it.

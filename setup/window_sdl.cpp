@@ -7,6 +7,9 @@
 #include <GLES3/gl3.h>
 #include <SDL3/SDL.h>
 #include <stdlib.h>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
 
 static SDL_Window* window;
 static int win_w, win_h;
@@ -268,4 +271,16 @@ extern "C" int win_modes(int* wh, int max) {
     for (int i = 0; modes && i < count && n < max; i++) wh[2 * n] = modes[i]->w, wh[2 * n + 1] = modes[i]->h, n++;
     SDL_free(modes);
     return n;
+}
+
+// Another launcher is open (the game's Quit to launcher starts one): true, and
+// this one quits. A lock on a file, held while this process lives; close on
+// exec, or the game it starts would hold it on. ponytail: the open one is not
+// raised (Wayland lets no app do it); it shows when the game's window closes.
+extern "C" bool win_other_instance() {
+    char p[512];
+    const char* dir = getenv("XDG_RUNTIME_DIR");
+    snprintf(p, sizeof p, "%s/otogi-xunchain.lock", dir ? dir : "/tmp");
+    int fd = open(p, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+    return fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) != 0;
 }

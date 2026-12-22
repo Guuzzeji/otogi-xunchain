@@ -74,21 +74,24 @@ pub const Known = struct {
     opts: []const struct { v: []const u8, label: []const u8 } = &.{},
     summary: bool = false, // on the launcher's Play page Settings tile
     live: bool = false, // the game's F10 page applies it at once (src/settings_menu.zig)
+    tab: Tab = .other, // the game's F10 page shows one tab at a time
 };
+pub const Tab = enum { display, graphics, controls, other };
 pub const known = [_]Known{
-    .{ .key = "window", .label = "Window mode", .kind = .chips, .summary = true, .live = true, .opts = &.{ .{ .v = "0", .label = "Window" }, .{ .v = "1", .label = "Borderless" }, .{ .v = "2", .label = "Fullscreen" } } },
-    .{ .key = "resolution", .label = "Fullscreen resolution", .kind = .resolution, .live = true },
-    .{ .key = "scale", .label = "Internal resolution", .kind = .chips, .summary = true, .opts = &.{ .{ .v = "1", .label = "1x (640x480)" }, .{ .v = "2", .label = "2x" }, .{ .v = "3", .label = "3x" }, .{ .v = "4", .label = "4x" } } },
-    .{ .key = "widescreen", .label = "Widescreen (16:9)", .kind = .toggle },
-    .{ .key = "framerate", .label = "Frame rate", .kind = .chips, .summary = true, .live = true, .opts = &.{ .{ .v = "0", .label = "Monitor's" }, .{ .v = "30", .label = "30 (original)" }, .{ .v = "60", .label = "60" }, .{ .v = "120", .label = "120" }, .{ .v = "144", .label = "144" } } },
-    .{ .key = "vsync", .label = "V-sync", .kind = .toggle, .live = true },
-    .{ .key = "gfx", .label = "Graphics backend", .kind = .chips, .opts = &.{ .{ .v = "d3d11", .label = "Direct3D 11" }, .{ .v = "vulkan", .label = "Vulkan" }, .{ .v = "gl", .label = "OpenGL" } } },
-    .{ .key = "mist_depth", .label = "Ground mist stays behind the ground", .kind = .toggle },
-    .{ .key = "cam_invert", .label = "Modern right-stick camera", .kind = .toggle, .live = true },
-    .{ .key = "cam_invert_y", .label = "Invert camera up/down", .kind = .toggle, .live = true },
-    .{ .key = "show_mouse", .label = "Always show the mouse pointer", .kind = .toggle, .live = true },
-    .{ .key = "draw_distance", .label = "Draw distance", .kind = .stepper, .live = true },
-    .{ .key = "fog_distance", .label = "Fog distance", .kind = .stepper, .live = true },
+    .{ .key = "window", .label = "Window mode", .kind = .chips, .summary = true, .live = true, .opts = &.{ .{ .v = "0", .label = "Window" }, .{ .v = "1", .label = "Borderless" }, .{ .v = "2", .label = "Fullscreen" } }, .tab = .display },
+    .{ .key = "resolution", .label = "Fullscreen resolution", .kind = .resolution, .live = true, .tab = .display },
+    .{ .key = "scale", .label = "Internal resolution", .kind = .chips, .summary = true, .opts = &.{ .{ .v = "1", .label = "1x (640x480)" }, .{ .v = "2", .label = "2x" }, .{ .v = "3", .label = "3x" }, .{ .v = "4", .label = "4x" } }, .tab = .display },
+    .{ .key = "widescreen", .label = "Widescreen (16:9)", .kind = .toggle, .tab = .display },
+    .{ .key = "framerate", .label = "Frame rate", .kind = .chips, .summary = true, .live = true, .opts = &.{ .{ .v = "0", .label = "Monitor's" }, .{ .v = "30", .label = "30 (original)" }, .{ .v = "60", .label = "60" }, .{ .v = "120", .label = "120" }, .{ .v = "144", .label = "144" } }, .tab = .display },
+    .{ .key = "vsync", .label = "V-sync", .kind = .toggle, .live = true, .tab = .display },
+    .{ .key = "gfx", .label = "Graphics backend", .kind = .chips, .opts = &.{ .{ .v = "d3d11", .label = "Direct3D 11" }, .{ .v = "vulkan", .label = "Vulkan" }, .{ .v = "gl", .label = "OpenGL" } }, .tab = .graphics },
+    .{ .key = "texture_filter", .label = "Texture filtering", .kind = .chips, .live = true, .tab = .graphics, .opts = &.{ .{ .v = "0", .label = "Original" }, .{ .v = "1", .label = "Trilinear" }, .{ .v = "4", .label = "4x anisotropic" }, .{ .v = "8", .label = "8x" }, .{ .v = "16", .label = "16x" } } },
+    .{ .key = "mist_depth", .label = "Ground mist stays behind the ground", .kind = .toggle, .tab = .graphics },
+    .{ .key = "cam_invert", .label = "Modern right-stick camera", .kind = .toggle, .live = true, .tab = .controls },
+    .{ .key = "cam_invert_y", .label = "Invert camera up/down", .kind = .toggle, .live = true, .tab = .controls },
+    .{ .key = "show_mouse", .label = "Always show the mouse pointer", .kind = .toggle, .live = true, .tab = .controls },
+    .{ .key = "draw_distance", .label = "Draw distance", .kind = .stepper, .live = true, .tab = .graphics },
+    .{ .key = "fog_distance", .label = "Fog distance", .kind = .stepper, .live = true, .tab = .graphics },
     .{ .key = "metrics", .label = "Metrics while playing", .kind = .chips, .live = true, .opts = &.{ .{ .v = "0", .label = "Off" }, .{ .v = "1", .label = "Frame rate" }, .{ .v = "2", .label = "Full" } } },
     .{ .key = "metrics_corner", .label = "Metrics corner", .kind = .chips, .live = true, .opts = &.{ .{ .v = "0", .label = "Top right" }, .{ .v = "1", .label = "Top left" }, .{ .v = "2", .label = "Bottom right" }, .{ .v = "3", .label = "Bottom left" } } },
     .{ .key = "debug_menu", .label = "Debug menu at start (F1)", .kind = .toggle },
@@ -99,6 +102,16 @@ pub const distances = [_]f32{ 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8 };
 pub fn knownSetting(key: []const u8) ?Known {
     for (known) |k| if (std.mem.eql(u8, k.key, key)) return k;
     return null;
+}
+
+/// The F10 page's tab for a setting; keys the table lacks go under Other.
+pub fn tabOf(key: []const u8) Tab {
+    return if (knownSetting(key)) |k| k.tab else .other;
+}
+
+test tabOf {
+    try std.testing.expectEqual(Tab.graphics, tabOf("texture_filter"));
+    try std.testing.expectEqual(Tab.other, tabOf("new_one"));
 }
 
 /// A stepper's next value: the next of `distances` up or down from `now`

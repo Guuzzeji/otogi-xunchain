@@ -1,6 +1,6 @@
 //! The menus' RmlUi host (src/ui.cpp) from Zig: start-up, the files it reads,
 //! the commands its on* attributes send, and markup by element id. Context 0
-//! is the settings page and metrics overlay, 1 the F1 debug menu.
+//! is the pause menu and metrics overlay, 1 the F1 debug menu.
 const std = @import("std");
 const sdl = @import("sdl");
 const host = @import("host.zig");
@@ -18,6 +18,7 @@ pub extern fn ui_typing(i: c_int) bool;
 pub extern fn ui_blur(i: c_int) void;
 pub extern fn ui_pad(i: c_int, bits: c_int) c_int;
 pub extern fn ui_focus_first(i: c_int) void;
+pub extern fn ui_focus(i: c_int, id: [*:0]const u8) void;
 pub extern fn ui_bars(id: [*:0]const u8, v: [*]const f32, n: c_int, at: c_int, max: f32) void;
 extern fn ui_frame(w: c_int, h: c_int, ratio0: f32, ratio1: f32, corner: c_int, box_w: f32, box_h: f32) void;
 pub extern fn ui_set(id: [*:0]const u8, rml: [*:0]const u8) void;

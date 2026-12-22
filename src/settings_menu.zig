@@ -1,11 +1,13 @@
-//! The settings page (F10, or Back+Start on a pad): settings.ini as a form,
-//! for players, with the launcher's look and controls (setup/ui/theme.rcss,
-//! logic.formRml). Each change is saved at once (setup/logic.zig, the
-//! launcher's own, keeps the file's comments) and put in the environment,
-//! where the game reads its settings; the ones logic.known marks live apply at
-//! once, the rest at the next start. The game is held while it is open
-//! (debug_menu.holdFrame). Also the metrics overlay (metrics, metrics_corner).
-//! RmlUi context 0 (src/ui/settings.rml), on the render thread.
+//! The pause menu (F10, or Back+Start on a pad): Resume, Settings, Quit to
+//! launcher, Quit to desktop, sized for a pad and a handheld's screen.
+//! Settings is settings.ini as a form, one tab at a time, with the launcher's
+//! look and controls (setup/ui/theme.rcss, logic.formRml). Each change is
+//! saved at once (setup/logic.zig, the launcher's own, keeps the file's
+//! comments) and put in the environment, where the game reads its settings;
+//! the ones logic.known marks live apply at once, the rest at the next start.
+//! The game is held while it is open (debug_menu.holdFrame). Also the metrics
+//! overlay (metrics, metrics_corner). RmlUi context 0 (src/ui/settings.rml),
+//! on the render thread.
 const std = @import("std");
 const sdl = @import("sdl");
 const logic = @import("logic");
@@ -63,12 +65,15 @@ fn load() void {
         _ = fclose(f);
         entries = logic.entries(a, ini) catch &.{};
     }
+    // The tab's rows only.
+    var rows: std.ArrayList(logic.Entry) = .empty;
+    for (entries) |e| if (logic.tabOf(e.key) == tab) rows.append(a, e) catch return;
     var out: std.Io.Writer.Allocating = .init(a);
     if (entries.len == 0) out.writer.writeAll("<p class=\"muted\">No settings.ini beside otogi.exe.</p>") catch return;
-    logic.formRml(&out.writer, entries, modes[0..modes_len], true) catch return;
+    logic.formRml(&out.writer, rows.items, modes[0..modes_len], true) catch return;
     out.writer.writeByte(0) catch return;
     ui.ui_set("list", @ptrCast(out.written().ptr));
-    logic.formValues(entries, modes[0..modes_len], custom);
+    logic.formValues(rows.items, modes[0..modes_len], custom);
     ui.set("status", "{s}", .{status});
 }
 
@@ -97,6 +102,7 @@ pub fn save(key: []const u8, value: []const u8) void {
     if (eql(u8, key, "window") or eql(u8, key, "resolution")) gl_hle.applyWindow();
     if (eql(u8, key, "draw_distance") or eql(u8, key, "fog_distance")) cheats.scales_read = false;
     if (eql(u8, key, "metrics") or eql(u8, key, "metrics_corner")) metrics = null;
+    if (eql(u8, key, "texture_filter")) gl_hle.tex_filter = null;
     // cam_invert and show_mouse are read from the environment as they are used.
     load();
 }
@@ -119,35 +125,129 @@ fn listModes(window: *sdl.SDL_Window) void {
     }
 }
 
-/// A click on the page (ui.take). False if it is not the page's.
+/// A click on the menu (ui.take). False if it is not the menu's.
 pub fn command(cmd: []const u8, val: []const u8) bool {
+    const eql = std.mem.eql;
     var b: [16]u8 = undefined;
     if (logic.formCommand(entries, cmd, val, &b)) |kv| {
-        if (std.mem.eql(u8, cmd, "set:resolution")) custom = false;
+        if (eql(u8, cmd, "set:resolution")) custom = false;
         save(kv[0], kv[1]);
-    } else if (std.mem.eql(u8, cmd, "res-custom")) {
+    } else if (eql(u8, cmd, "res-custom")) {
         custom = true;
         load();
-    } else if (std.mem.eql(u8, cmd, "close")) {
+    } else if (eql(u8, cmd, "resume")) {
         open = false;
+    } else if (eql(u8, cmd, "settings")) {
+        go(.settings);
+    } else if (eql(u8, cmd, "tab")) {
+        tab = std.meta.stringToEnum(logic.Tab, val) orelse tab;
+        go(.settings);
+    } else if (eql(u8, cmd, "quit-ask")) {
+        to_launcher = eql(u8, val, "launcher");
+        go(.confirm);
+    } else if (eql(u8, cmd, "quit")) {
+        quit();
+    } else if (eql(u8, cmd, "back")) {
+        back();
     } else return false;
     return true;
 }
 
-/// Keys while the page is open: Esc closes, or leaves a text field first.
-pub fn keyEvent(e: *const sdl.SDL_Event) void {
-    if (e.type == sdl.SDL_EVENT_KEY_DOWN and e.key.scancode == sdl.SDL_SCANCODE_ESCAPE) {
-        if (ui.ui_typing(ui.page)) ui.ui_blur(ui.page) else open = false;
-        return;
+const View = enum { main, settings, confirm };
+var view: View = .main;
+var tab: logic.Tab = .display;
+var to_launcher = false; // what the quit question is about
+/// The launcher, beside otogi.exe in the install folder (its installSelf),
+/// which is the working directory (main.zig).
+const launcher = if (host.windows) "otogi-xunchain.exe" else "./otogi-xunchain-linux-x86_64";
+var has_launcher = false;
+
+/// Show a view (the settings: its current tab) and focus its first row.
+fn go(v: View) void {
+    const from = view;
+    view = v;
+    status = "";
+    ui.ui_class("panel", "wide", v == .settings);
+    inline for (.{ .{ "v-main", View.main }, .{ "v-settings", View.settings }, .{ "v-confirm", View.confirm } }) |p| ui.ui_class(p[0], "hidden", v != p[1]);
+    inline for (comptime std.meta.fieldNames(logic.Tab)) |t| ui.ui_class("tab-" ++ t, "on", tab == @field(logic.Tab, t));
+    ui.set("title", "{s}", .{if (v == .settings) "Settings" else "Paused"});
+    ui.set("status", "", .{});
+    hints();
+    switch (v) {
+        .main => ui.ui_focus(ui.page, if (from == .settings) "b-settings" else if (from == .confirm) (if (to_launcher) "b-launcher" else "b-desktop") else "b-resume"),
+        .settings => {
+            custom = false;
+            load();
+            ui.ui_focus_first(ui.page);
+        },
+        .confirm => {
+            ui.set("ask", "Quit to {s}?<span class=\"small\">Progress since your last save is lost.</span>", .{if (to_launcher) "the launcher" else "the desktop"});
+            ui.set("b-yes", "Yes, quit to {s}", .{if (to_launcher) "launcher" else "desktop"});
+            ui.ui_focus(ui.page, "b-no");
+        },
     }
+}
+
+/// B or Esc: up one level; from the main list, back to the game.
+fn back() void {
+    if (view == .main) open = false else go(.main);
+}
+
+/// LB / RB (Q / E): the tab before or after.
+fn nextTab(forward: bool) void {
+    if (view != .settings) return;
+    const n = comptime std.meta.fieldNames(logic.Tab).len;
+    tab = @fromBackingInt(@intCast((@as(usize, @backingInt(tab)) + if (forward) 1 else n - 1) % n));
+    go(.settings);
+}
+
+/// Quit to the desktop, or start the launcher first. A launcher already open
+/// comes forward instead (its win_other_instance).
+fn quit() void {
+    if (to_launcher and !host.startClean(launcher)) {
+        status = "Could not start the launcher.";
+        return ui.set("status", "{s}", .{status});
+    }
+    std.debug.print("[MENU] quit to {s}\n", .{if (to_launcher) "the launcher" else "the desktop"});
+    std.process.exit(0); // as closing the window does
+}
+
+/// The buttons along the bottom: the pad's when one is plugged in, else the keys.
+fn hints() void {
+    const pad_in = @import("input.zig").connected;
+    const pick, const back_key, const prev, const next = if (pad_in) .{ "A", "B", "LB", "RB" } else .{ "Enter", "Esc", "Q", "E" };
+    const k = "<span class=\"key\">";
+    var tabs: [128]u8 = undefined;
+    ui.set("hints", "<span class=\"hint\">" ++ k ++ "{s}</span>Select</span><span class=\"hint\">" ++ k ++ "{s}</span>{s}</span>{s}", .{
+        pick,
+        back_key,
+        if (view == .main) "Resume" else "Back",
+        if (view != .settings) "" else std.fmt.bufPrint(&tabs, "<span class=\"hint\">" ++ k ++ "{s}</span>" ++ k ++ "{s}</span>Tabs</span>", .{ prev, next }) catch "",
+    });
+}
+
+/// Keys while the menu is open: Esc goes back (or leaves a text field first),
+/// Q and E switch tabs; the rest move and pick.
+pub fn keyEvent(e: *const sdl.SDL_Event) void {
+    if (e.type == sdl.SDL_EVENT_KEY_DOWN and !ui.ui_typing(ui.page)) switch (e.key.scancode) {
+        sdl.SDL_SCANCODE_ESCAPE => return back(),
+        sdl.SDL_SCANCODE_Q => return nextTab(false),
+        sdl.SDL_SCANCODE_E => return nextTab(true),
+        else => {},
+    };
+    if (e.type == sdl.SDL_EVENT_KEY_DOWN and e.key.scancode == sdl.SDL_SCANCODE_ESCAPE) return ui.ui_blur(ui.page);
     ui.ui_input(ui.page, e);
 }
 
-/// The pads' buttons while the page is open (input.poll): d-pad and left stick
-/// move, A picks, B closes.
-pub fn pad(dirs: u16, a: bool, b: bool) void {
-    const bits: c_int = @as(c_int, dirs & 0xF) | (@as(c_int, @intFromBool(a)) << 4) | (@as(c_int, @intFromBool(b)) << 5);
-    if (ui.ui_pad(ui.page, bits) & 32 != 0) open = false;
+/// The pads' buttons while the menu is open (input.poll): d-pad and left
+/// stick move, A picks, B goes back, LB and RB switch tabs.
+pub fn pad(dirs: u16, a: bool, b: bool, lb: bool, rb: bool) void {
+    var bits: c_int = dirs & 0xF;
+    for ([_]bool{ a, b, lb, rb }, 4..) |on, i| bits |= @as(c_int, @intFromBool(on)) << @intCast(i);
+    const down = ui.ui_pad(ui.page, bits);
+    if (down & 32 != 0) back();
+    if (down & 64 != 0) nextTab(false);
+    if (down & 128 != 0) nextTab(true);
 }
 
 /// Each frame something is drawn (debug_menu.draw), before ui.frame.
@@ -160,10 +260,12 @@ pub fn draw(window: *sdl.SDL_Window) void {
     ui.ui_class("page", "hidden", !open);
     defer shown = open;
     if (open and !shown) {
-        custom = false;
         listModes(window);
-        load();
-        ui.ui_focus_first(ui.page);
+        has_launcher = if (fopen(launcher, "rb")) |f| fclose(f) == 0 else false;
+        ui.ui_class("b-launcher", "hidden", !has_launcher);
+        view = .main;
+        go(.main);
     }
+    if (open and shown) hints(); // a pad plugged in or out
     if (!open and shown) ui.ui_blur(ui.page);
 }
