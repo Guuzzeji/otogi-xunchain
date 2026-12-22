@@ -1,4 +1,4 @@
-# Otogi XUnchain roadmap: Zig + xboxrecomp + ANGLE (Windows only)
+# Otogi XUnchain roadmap: Zig + xboxrecomp + ANGLE (Windows and Linux)
 
 ## Context
 User owns Otogi: Myth of Demons (USA) and has a full dump at `C:\repos\otogi-one-recomp\Otogi-usa-xbox-dump-10-31-2026.iso`. Goal: native Windows recompilation, following the pattern of the user's Sneak King project (`Guuzzeji/sneaky-whopper-recomp`). Differences from Sneak King:
@@ -34,9 +34,9 @@ This is a roadmap, not a one-shot. Each milestone ends with a check that must pa
   - the ISO extractor
   - the setup GUI
 - The Python lifter stays as it is. The GUI fetches embeddable Python and Capstone, pinned by hash.
-- The setup GUI uses Dear ImGui.
+- The setup GUI uses Dear ImGui. (Replaced by RmlUi in M7; no ImGui remains.)
 
-## Repo layout (keep it this small)
+## Repo layout (the M0 plan; the current map is `docs/notes/CODEBASE.md`)
 ```
 build.zig, build.zig.zon     one build: game exe + setup exe
 xboxrecomp/                  subtree, upstream v0.16
@@ -62,7 +62,7 @@ Write `.gitignore` first: `*.iso`, `game/`, `src/recomp/gen/`, `analysis/`, `thi
 3. Write `build.zig`:
    - compile `xboxrecomp/src/**` C as a static library with target `x86_64-windows-gnu`
    - link a stub `main.zig` that `@cImport`s `xboxrecomp.h`
-4. Unpack the ISO with `py -3 -m tools.xiso unpack <iso> -o game`. Record the SHA-1 of `default.xbe` in `docs/NOTES.md`.
+4. Unpack the ISO with `py -3 -m tools.xiso unpack <iso> -o game`. Record the SHA-1 of `default.xbe` in the notes (now `docs/notes/toolchain/game-data-and-xbe.md`).
 
 **Risk check.** Does the toolkit compile under `zig cc` (clang plus MinGW)? The toolkit already ships `cmake/mingw-w64-x86_64.cmake`, which is a good sign.
 - If MSVC-only code breaks the build, patch the toolkit for clang. Use `#ifdef _MSC_VER`.
@@ -160,16 +160,16 @@ over Otogi's art; updates download the new launcher and rebuild; worked in its o
 **Exit check:** each page works with mouse and pad; a settings change reaches `otogi.log`; a full build from the ISO
 works; an update from a test release URL swaps the exe and rebuilds.
 
-**Later (not started):** the game's F1 menu and an in-game pause menu on RmlUi (GLES3 branch of RmlUi's GL3 renderer over ANGLE).
+**Done after M7:** the F1 debug menu, a pause menu (F10, Back+Start) and a metrics overlay on RmlUi (GL ES branch of RmlUi's GL3 renderer over ANGLE); see `docs/notes/ui/`. 2026-12-21: the launcher was redone pad first in the game's gold (the green look is gone), with a SteamOS Game Mode layout.
 
 ## M8: Linux — game 2026-11-22, launcher and release 2026-11-23
 Decisions (user confirmed): a native port, not Proton; staged: game, then launcher, then CI and release; tested in
 WSL2 (WSLg) on the dev machine; worked in its own worktree (`feat-linux`). The Wine smoke test was skipped.
 1. **Game:** `zig build` on Linux targets the host: xboxrecomp's POSIX set, the system's SDL3, EGL and GL ES (Mesa)
-   in place of ANGLE, audio on SDL3. Windows is unchanged. See NOTES "Linux".
+   in place of ANGLE, audio on SDL3. Windows is unchanged. See `docs/notes/linux/`.
 2. **Launcher:** `setup/window_sdl.cpp`, `setup/window.cpp`'s twin on RmlUi's SDL3 + GL3 backends; the system's
    fonts (fontconfig) in place of Segoe, Unicode symbols for the MDL2 icons; Linux Zig, Python and Capstone
-   downloads; a Linux release asset for self-update. See NOTES "Linux".
+   downloads; a Linux release asset for self-update. See `docs/notes/linux/`.
 3. **CI and release:** a `debian:trixie` job in `ci.yml` and `release.yml`; `otogi-xunchain-linux-x86_64` beside the exe.
    The README says Linux is only tested in WSL so far and asks for reports.
 
@@ -188,16 +188,25 @@ WSL2 (WSLg) on the dev machine; worked in its own worktree (`feat-linux`). The W
 - Pipeline order, stamps and hash checks: Sneak King `tools/sneakking.py`.
 - Skip: everything in Sneak King for web/Emscripten, joke modes, cod4/skate, and HD textures.
 
-## Known risks
-- `zig cc` may not build the toolkit: decide in M0.
-- Zig translate-c may fail on the `recomp_types.h` macros (`MEM`, `ICALL`): use a C shim with inline functions.
-- D3D for XDK 5455 differs from Sneak King's 5849: re-derive the offsets in M3.
-- Register combiners are missing: M4.
-- Generated C is large (RAM and build time): `--split 250`, low parallelism.
+## Known risks (the M0 list; all settled)
+- `zig cc` may not build the toolkit: it builds with no toolkit patches (M0).
+- Zig translate-c may fail on the `recomp_types.h` macros (`MEM`, `ICALL`): no C shim was needed.
+- D3D for XDK 5455 differs from Sneak King's 5849: offsets re-derived in M3 (`src/d3d.zig`).
+- Register combiners are missing: translated to GLSL in M3/M4, after the toolkit's `nv2a_combiner.c`.
+- Generated C is large (RAM and build time): `--split 250`, and `-j1` under 16 GB of RAM.
+
+## Open checks (2026-12-21)
+Exit checks never run, oldest first:
+- M4: stage 1 played start to finish (only played in part; every stage entered and played briefly).
+- M5: 2560x1440 at 16:9 checked for an undistorted HUD.
+- M6/M7: a full build on a clean Windows VM with no tools installed.
+- M8: a pad on Linux; a real Linux PC and a real Steam Deck (only WSLg and a SteamOS VM so far).
 
 ## Verification per milestone
 Each milestone's exit check above is its test. Also:
-- Add a `zig build test` step with one test: the XDVDFS reader lists `default.xbe` at sector 1714694 from the real ISO, skipped when the ISO is absent.
+- `zig build test`: the XDVDFS reader lists `default.xbe` at sector 1714694 from the real ISO, skipped when the ISO
+  is absent (`src/xiso.zig`); since then also tests for the D3D state rules, pads, the frame pacer and the
+  launcher's logic.
 - Keep a `docs/ROADMAP.md` in the repo that mirrors these milestones and their status. Update it at each exit check.
 
 ## Out of scope (add later only if wanted)
