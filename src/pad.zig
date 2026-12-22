@@ -15,16 +15,21 @@ const std = @import("std");
 pub fn hostPad(g: *[18]u8) void {
     g[8] = @max(g[8], g[6]);
     g[9] = @max(g[9], g[7]);
-    const invert = if (std.c.getenv("RECOMP_CAM_INVERT")) |e| e[0] != '0' else true;
-    const invert_y = if (std.c.getenv("RECOMP_CAM_INVERT_Y")) |e| e[0] != '0' else false;
     for ([_]usize{ 14, 16 }) |o| {
         const raw: f32 = @floatFromInt(std.mem.readInt(i16, g[o..][0..2], .little));
         var v = raw / 32767;
         const m = @abs(v);
         v = if (m < 0.15) 0 else std.math.sign(v) * @min(0.4 + 0.6 * (m - 0.15) / 0.85, 1);
-        if (invert != (o == 16 and invert_y)) v = -v;
+        v *= camSign(o == 16);
         std.mem.writeInt(i16, g[o..][0..2], @intFromFloat(v * 32767), .little);
     }
+}
+
+/// -1 where the camera settings flip a push on the right stick (x or y).
+pub fn camSign(y: bool) f32 {
+    const invert = if (std.c.getenv("RECOMP_CAM_INVERT")) |e| e[0] != '0' else true;
+    const invert_y = if (std.c.getenv("RECOMP_CAM_INVERT_Y")) |e| e[0] != '0' else false;
+    return if (invert != (y and invert_y)) -1 else 1;
 }
 
 test hostPad {

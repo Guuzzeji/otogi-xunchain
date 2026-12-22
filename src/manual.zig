@@ -14,6 +14,10 @@ extern threadlocal var g_edx: u32;
 extern threadlocal var g_esp: u32;
 extern var g_xbox_mem_offset: isize;
 
+fn guest(comptime T: type, va: u32) *volatile T {
+    return @ptrFromInt(@as(usize, @bitCast(g_xbox_mem_offset)) + va);
+}
+
 fn mem32(va: u32) *volatile u32 {
     return @ptrFromInt(@as(usize, @bitCast(g_xbox_mem_offset)) + va);
 }
@@ -127,6 +131,7 @@ export fn sub_000C81A0() void {
 /// the screen's 4:3 aspect widens to the back buffer's; other aspects stay.
 /// The title screen's (called from 0xD09BF) stays 4:3: its 3D logo is part of
 /// a 4:3 composition that copies the back buffer onto itself.
+/// The same projections get settings.ini fov: times the game's field of view.
 extern fn sub_000E983E_gen() void;
 export fn sub_000E983E() void {
     const aspect: *volatile f32 = @ptrCast(mem32(g_esp + 12));
@@ -134,8 +139,22 @@ export fn sub_000E983E() void {
         const gl_hle = @import("gl_hle.zig");
         aspect.* *= gl_hle.wide();
         gl_hle.wide_frame = gl_hle.gframe;
+        const fovy: *volatile f32 = @ptrCast(mem32(g_esp + 8));
+        fovy.* = @min(fovy.* * @import("cheats.zig").envScale("RECOMP_FOV"), 2.6); // under 150 degrees
     }
     sub_000E983E_gen();
+}
+
+/// The game's pad read (pads, cdecl; the stage loop passes 0x1120FB8): XAPI
+/// state to each port's 0xDC-byte record, sticks as floats at +20 (LX LY RX
+/// RY) after its dead zone, XInput's sticks at +10. Camera speed and the mouse
+/// act on port 0's right stick there, past the stick's full throw.
+extern fn sub_00044060_gen() void;
+export fn sub_00044060() void {
+    const a = mem32(g_esp + 4).*;
+    const base = if (a == 0) 0x1387108 else a;
+    sub_00044060_gen();
+    @import("input.zig").camera(guest([2]f32, base + 28), guest([2]i16, base + 14));
 }
 
 /// The game's sphere-against-frustum test (center*, radius) -> al, cdecl: near,

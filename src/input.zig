@@ -9,6 +9,7 @@ const std = @import("std");
 const sdl = @import("sdl");
 const pad = @import("pad.zig");
 const settings_menu = @import("settings_menu.zig");
+const cheats = @import("cheats.zig");
 
 const host = @import("host.zig");
 
@@ -27,6 +28,34 @@ var motors: [2]u16 = .{ 0, 0 }; // what the game last asked for
 var motors_sent: [2]u16 = .{ 0, 0 };
 var pads: [8]?*sdl.SDL_Gamepad = @splat(null);
 var combo_held = false; // Back+Start pressed and not yet both let go
+// Mouse camera (settings.ini mouse_camera): the pointer is captured while no
+// menu is open; its travel turns the camera (camera()) and its buttons play.
+var captured = false;
+var mouse: [2]f32 = .{ 0, 0 }; // travel since the game last read the pad
+var mouse_btn: u8 = 0; // held: 1 left, 2 middle, 4 right, 8 and 16 side
+/// Stick floats per mouse count, before cam_speed.
+const mouse_k = 0.04;
+/// What each mouse button presses (bAnalogButtons): left small attack (B),
+/// middle lock-on (LT), right great attack (Y), side buttons spell (X), dash (RT).
+const mouse_map = [5]u3{ 1, 6, 3, 2, 7 };
+
+/// Port 0's right stick as the game's pad read left it (manual.zig): `f` the
+/// floats past its dead zone, which set how fast the camera turns, `raw` the
+/// XInput values, which must be pushed for it to turn at all. Times
+/// settings.ini cam_speed, plus the mouse's travel since the last read.
+/// Game thread.
+pub fn camera(f: *volatile [2]f32, raw: *volatile [2]i16) void {
+    const speed = cheats.envScale("RECOMP_CAM_SPEED");
+    mtx.lock();
+    const d = mouse;
+    mouse = .{ 0, 0 };
+    mtx.unlock();
+    const add = [2]f32{ d[0] * mouse_k * pad.camSign(false), -d[1] * mouse_k * pad.camSign(true) }; // SDL's y grows downward
+    for (0..2) |i| {
+        if (add[i] != 0) raw[i] = if (f[i] + add[i] > 0) 32767 else -32767;
+        f[i] = (f[i] + add[i]) * speed;
+    }
+}
 
 fn name(g: ?*sdl.SDL_Gamepad) [*:0]const u8 {
     const n: ?[*:0]const u8 = sdl.SDL_GetGamepadName(g);
@@ -50,8 +79,25 @@ pub fn event(e: *const sdl.SDL_Event) void {
             p.* = null;
         },
         sdl.SDL_EVENT_KEY_DOWN, sdl.SDL_EVENT_KEY_UP => if (keyVk(e.key.scancode)) |vk| xbox_InputKeySet(vk, @intFromBool(e.key.down)),
+        sdl.SDL_EVENT_MOUSE_MOTION => if (captured) {
+            mtx.lock();
+            mouse[0] += e.motion.xrel;
+            mouse[1] += e.motion.yrel;
+            mtx.unlock();
+        },
+        sdl.SDL_EVENT_MOUSE_BUTTON_DOWN, sdl.SDL_EVENT_MOUSE_BUTTON_UP => if (captured and e.button.button >= 1 and e.button.button <= 5) {
+            const bit = @as(u8, 1) << @intCast(e.button.button - 1);
+            mtx.lock();
+            if (e.button.down) mouse_btn |= bit else mouse_btn &= ~bit;
+            mtx.unlock();
+        },
         // Its key-up events go elsewhere: nothing stays held.
-        sdl.SDL_EVENT_WINDOW_FOCUS_LOST => xbox_InputKeysClear(),
+        sdl.SDL_EVENT_WINDOW_FOCUS_LOST => {
+            xbox_InputKeysClear();
+            mtx.lock();
+            mouse_btn = 0;
+            mtx.unlock();
+        },
         else => {},
     }
 }
@@ -99,7 +145,17 @@ fn read(g: *sdl.SDL_Gamepad) pad.Pad {
 }
 
 /// Read the pads and send them the rumble (render thread, after the events).
-pub fn poll(menu_open: bool) void {
+pub fn poll(window: ?*sdl.SDL_Window, menu_open: bool) void {
+    const grab = !menu_open and !settings_menu.open and if (std.c.getenv("RECOMP_MOUSE_CAMERA")) |e| e[0] != '0' else true;
+    if (grab != captured) {
+        captured = grab;
+        const ok = sdl.SDL_SetWindowRelativeMouseMode(window, grab);
+        std.debug.print("[INPUT] mouse camera {s}{s}\n", .{ if (grab) "on: pointer captured" else "off: pointer free", if (ok) "" else " (failed)" });
+        mtx.lock();
+        mouse = .{ 0, 0 };
+        mouse_btn = 0;
+        mtx.unlock();
+    }
     var m: pad.Pad = .{};
     var any = false;
     for (pads) |p| {
@@ -152,6 +208,9 @@ export fn xbox_InputGetState(port: u32, state: ?*State) u32 {
     if (port != 0) return 1167;
     mtx.lock();
     s.* = .{ .pad = now };
+    for (mouse_map, 0..) |a, i| {
+        if (mouse_btn >> @intCast(i) & 1 != 0) s.pad.analog[a] = 255;
+    }
     mtx.unlock();
     var kb: State = .{};
     if (xbox_InputKeyboardPoll(&kb) != 0) pad.merge(&s.pad, kb.pad);

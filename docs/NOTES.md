@@ -108,6 +108,21 @@
   LT/RT (Otogi does not use Black/White), the right stick is inverted on both axes (Otogi orbits the camera;
   `RECOMP_CAM_INVERT=0` keeps it; `RECOMP_CAM_INVERT_Y=1` flips the vertical back, issue #17) and starts at the game's 40% past a 15% host dead zone. Rumble goes to the host
   pad (`XInputSetState`, motors at feedback+66; `SDL_RumbleGamepad` on the host).
+- Camera speed and mouse camera (Discussion #40; `cam_speed`, `mouse_camera`): `0x44060(pads)` (the stage loop
+  passes `0x1120FB8`; 0 means `0x1387108`) fills a 0xDC-byte record per port: XInput sticks i16 at +10 (LX LY RX
+  RY), the same as floats past the dead zone at +20. `0x2FBA1` merges the ports into `0x1120E90` (each axis the
+  one pushed furthest; floats at `0x1120EA4`) and `sub_00090390` hands the right stick's floats to the input
+  history (`sub_0008FFD0`, a 256-frame ring at `[0x13D9960] & 0xFF`) unclamped. The floats set how fast the camera
+  turns; it turns only while the i16 stick is pushed too, and swings back behind Raikoh when let go (the game's
+  own camera; there is no free look to keep). `manual.zig` wraps `0x44060` and `input.camera` scales port 0's
+  right-stick floats by `cam_speed`, past full throw. Measured in m001 with a 1 s full push (eye `0x1386AB4`
+  logged every 5 game frames): about 88 degrees at 1x, 220 at 3x. The mouse adds its travel since the last
+  read (`mouse_k` = 0.04 per count, signs as `pad.camSign` gives the stick) and pushes the i16 to full that way.
+  SDL relative mouse mode holds the pointer while no menu is open (`input.poll`); its buttons press B, LT, Y, X
+  and RT (`mouse_map`) in `xbox_InputGetState`.
+- Field of view (`fov`, 1 to 1.4): the stage projections (the widescreen ones) get `fovy` times it, capped under
+  150 degrees. The frustum test's planes come from the view-projection matrix (`0x1E6910`, built after the
+  projection), so culling widens with it, as with widescreen.
 - SDL3 is the window, its events and the pads; nothing else. ANGLE still draws (the window is made without SDL's GL
   flag and EGL gets its HWND from `SDL_PROP_WINDOW_WIN32_HWND_POINTER`), XAudio2 still plays. The prebuilt
   `SDL3.dll` is pinned in `build.zig.zon` like ANGLE. All SDL calls are on the render thread, which calls

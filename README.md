@@ -107,8 +107,11 @@ The launcher's Settings page edits `settings.ini` beside `otogi.exe`, which has 
 | `vsync` | 1 on, 0 off |
 | `gfx` | `d3d11`, `vulkan` or `gl` |
 | `texture_filter` | 0 = original, 1 = trilinear, 4 / 8 / 16 = anisotropic (sharper ground at a distance) |
+| `fov` | Field of view in stages, times the game's own: 1 to 1.4 |
 | `cam_invert` | 1 = modern right stick, 0 = original |
 | `cam_invert_y` | 1 = flip the right stick's up/down from what `cam_invert` gives (inverted look) |
+| `cam_speed` | How fast the camera turns, times the game's own: 1 to 3 (right stick and mouse) |
+| `mouse_camera` | 1 = the mouse turns the camera (the pointer is captured while no menu is open), 0 = off |
 | `show_mouse` | 0 = pointer hidden while a controller is connected, 1 = always shown |
 | `metrics` | see-through metrics while playing: 0 off, 1 frames per second, 2 also frame time, the game's steps and work, draws, backend and resolution |
 | `metrics_corner` | 0 top right, 1 top left, 2 bottom right, 3 bottom left |
@@ -133,6 +136,8 @@ Keyboard:
 | F10 | Pause menu (settings, quit); Esc goes back, Q / E switch its tabs |
 | F1 | Debug menu |
 | Alt+Enter | Window / fullscreen |
+
+Mouse (`mouse_camera = 1`): moving it turns the camera; left button small attack (B), right button great attack (Y), middle button lock-on (LT), side buttons spell (X) and dash (RT). F10 frees the pointer.
 
 ## Status
 

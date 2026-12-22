@@ -55,7 +55,7 @@ var inf_magic = false;
 var far_scale: f32 = 1;
 pub var scales_read = false; // false reads the settings again (the settings page)
 
-fn envScale(name: [*:0]const u8) f32 {
+pub fn envScale(name: [*:0]const u8) f32 {
     const v = std.fmt.parseFloat(f32, std.mem.span(std.c.getenv(name) orelse return 1)) catch return 1;
     return if (v >= 0.1 and v <= 16) v else 1;
 }
