@@ -188,7 +188,6 @@ h4 { font-weight: bold; font-size: 13dp; letter-spacing: 1dp; color: #d4a84b; ma
 .link:focus-visible { color: #fff; background-color: #d4a84b26; box-shadow: #f2cd6e 0 0 0 2dp; }
 
 /* ── Install: one state at a time, only what it needs (main.zig drawInstall) ─ */
-.inst { max-width: 760dp; }
 /* Tabs: Status (what the build is doing or did), Build (the disc, the folder, Build), Log. */
 .inst .tabs { padding: 0 0 6dp; margin: 6dp 0 16dp; }
 #page-install .show-setup, #page-install .show-run, #page-install .show-log, #page-install .typed { display: none; }
