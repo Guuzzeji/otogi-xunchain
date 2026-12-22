@@ -83,13 +83,18 @@
 			</div>
 
 			<!-- Install -->
-			<!-- Install: one state at a time (class setup, building, done or failed on
-			     the page, main.zig drawInstall), only what that state needs. The log
-			     shows on a failure, or when asked for (class logs). -->
+			<!-- Install: three tabs (class t-status, t-build or t-log on the page) and the
+			     build's state (class setup, building, done or failed; main.zig drawInstall),
+			     showing only what that state needs. A failure shows its log under Status. -->
 			<div class="page setup" id="page-install">
 				<div class="inst">
 					<h1 id="inst-title">Install</h1>
 					<div class="lede" id="inst-lede"></div>
+					<div class="tabs">
+						<div class="tab" id="itab-status" onclick="itab" value="status">Status</div>
+						<div class="tab" id="itab-build" onclick="itab" value="build">Build</div>
+						<div class="tab" id="itab-log" onclick="itab" value="log">Log</div>
+					</div>
 
 					<div class="show-setup">
 						<div class="card pick" id="disc-card">
@@ -126,9 +131,7 @@
 						<div class="steps" id="steps"></div>
 						<div id="build-result"></div>
 						<div class="row actions">
-							<div class="btn" id="stop" onclick="build">Stop the build</div>
-							<div class="grow"></div>
-							<div class="link" id="log-btn" onclick="log-toggle">Show the log</div>
+							<div class="btn" id="stop" onclick="stop">Stop the build</div>
 						</div>
 					</div>
 

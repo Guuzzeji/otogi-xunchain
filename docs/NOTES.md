@@ -694,13 +694,16 @@
 - Look: gold (#d4a84b, #f2cd6e) on warm ink, crimson only for PLAY, which "breathes" (a background-color
   animation) while focused. Pages fade and rise in (`animation` on `.page.shown`, so it restarts each time a page
   is shown); toasts and the version list slide; the tile lifts with a `transform` transition.
-- Install is one state at a time (`Ui.installState`: setup, building, done, failed; a class on `#page-install`
-  picks what shows). The log card shows on a failure or on "Show the log"; the path fields only on "Type the paths
-  instead". "Build again..." / "Change the disc or folder" go back to setup (`Ui.reinstall`). Done says "go to Play" and hides
-  Open folder, Build again and Uninstall behind "Manage the install" (`Ui.manage`). Uninstall (`removeGame`, on its own
-  thread) deletes only build.zig's installed files, `game\` and `build\`; the launcher, settings.ini, logs and saves
-  stay, and settings.ini keeps the launcher's folder the install folder. When the state
-  changes, the focus goes into what is left (its controls may just have been hidden).
+- Install has three tabs, like Settings (mouse, or LB/RB inside the page): Status, Build, Log (`Ui.inst_tab`; class
+  t-status / t-build / t-log on `#page-install`). Status shows the build's state (`Ui.installState`: building, done,
+  failed; class too) and is hidden before any build (setup). When the state changes the tab follows (a build
+  starting or failing shows Status; nothing built shows Build) and the focus goes into the new tab; otherwise the
+  player moves freely, so a stray "Build again..." is one tab away from undone. A failure also shows the log under
+  Status. Building is never stopped by Build: Stop is its own command ("stop"), pressed twice. Done says "go to
+  Play" and hides Open folder, Build again and Uninstall behind "Manage the install" (`Ui.manage`). Uninstall
+  (`removeGame`, on its own thread) deletes only build.zig's installed files, `game\` and `build\`; the launcher,
+  settings.ini, logs and saves stay, and settings.ini keeps the launcher's folder the install folder. The path
+  fields show only on "Type the paths instead".
 - Icons on Linux: `logic.icon_map` swaps each MDL2 code point for a Unicode symbol, at compile time in
   `launcher.rml` and at run time (`setRml`, which all of main.zig's markup goes through) in markup built in Zig.
   Before, only `launcher.rml` was swapped, so the version button's arrow and the Saves rows' icons were boxes on

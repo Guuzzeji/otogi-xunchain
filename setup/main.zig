@@ -393,6 +393,7 @@ pub fn main(init: std.process.Init) !void {
 
 const Page = enum { play, install, settings, saves, news, help };
 const InstallState = enum { setup, building, done, failed };
+const InstallTab = enum { status, build, log };
 const cycle = logic.cycle;
 
 const Ui = struct {
@@ -422,11 +423,10 @@ const Ui = struct {
     ver_shown: ?[*]const u8 = null,
     /// The Settings page's tab (the pause menu's, logic.tabOf).
     tab: logic.Tab = .display,
-    /// Install: back to setup from done or failed (to change the disc or the
-    /// folder); the path fields shown; the log shown; the state last drawn.
-    reinstall: bool = false,
+    /// Install: its tab (picked again when the build's state changes); the
+    /// path fields shown; the state last drawn.
+    inst_tab: InstallTab = .build,
     type_paths: bool = false,
-    show_log: bool = false,
     inst_shown: ?InstallState = null,
     /// The question open (quit, or uninstall the game); Yes was picked to quit.
     confirm: enum { none, quit, uninstall } = .none,
@@ -541,6 +541,12 @@ const Ui = struct {
                 u.loadSettings();
                 return u.focusLater("settings-list", .{}, true);
             }
+            if (u.page == .install and ui_focus_within("page-install")) {
+                var t = cycle(InstallTab, u.instTab(busy), forward);
+                if (t == .status and u.installState(busy) == .setup) t = cycle(InstallTab, t, forward);
+                u.inst_tab = t;
+                return u.focusLater("page-install", .{}, true);
+            }
             const in_list = ui_focus_within("sidebar");
             u.page = cycle(Page, u.page, forward);
             if (in_list) u.focusLater("nav-{t}", .{u.page}, true) else u.focusLater("page-{t}", .{u.page}, true);
@@ -604,19 +610,16 @@ const Ui = struct {
             if (win_pick_folder(&pick, pick.len)) _ = std.fmt.bufPrintSentinel(&out_buf, os("{s}\\Otogi"), .{std.mem.sliceTo(&pick, 0)}, 0) catch {};
             u.refresh();
         } else if (eql(u8, cmd, "build")) {
+            if (!busy and !removing.load(.acquire) and (u.usable() or u.extracted)) u.start();
+        } else if (eql(u8, cmd, "stop") and busy) {
+            // Twice within 3 s: a stray press does not throw away a long compile.
             const now = GetTickCount64();
-            if (busy) {
-                if (now - cancel_armed_at < 3000) stopBuild() else cancel_armed_at = now;
-            } else if (u.usable() or u.extracted) {
-                u.reinstall = false;
-                u.start();
-            }
-        } else if (eql(u8, cmd, "reinstall")) {
-            u.reinstall = true;
+            if (now - cancel_armed_at < 3000) stopBuild() else cancel_armed_at = now;
+        } else if (eql(u8, cmd, "itab")) {
+            u.inst_tab = std.meta.stringToEnum(InstallTab, val) orelse return;
+            u.focusLater("page-install", .{}, false);
         } else if (eql(u8, cmd, "type-paths")) {
             u.type_paths = !u.type_paths;
-        } else if (eql(u8, cmd, "log-toggle")) {
-            u.show_log = !u.show_log;
         } else if (eql(u8, cmd, "copy-log")) {
             _ = u.copyLog("setup.log");
             u.copied_at = GetTickCount64();
@@ -730,32 +733,42 @@ const Ui = struct {
         set("hints", k ++ "A</span>{s}</span>" ++ k ++ "B</span>{s}</span>{s}", .{
             if (u.confirm != .none or in_page) "Select" else "Open",
             if (u.confirm != .none or in_page) "Back" else "Quit",
-            if (u.confirm != .none) "" else if (in_page and u.page == .settings) k ++ "LB</span><span class=\"key\">RB</span>Tabs</span>" else k ++ "LB</span><span class=\"key\">RB</span>Pages</span>",
+            if (u.confirm != .none) "" else if (in_page and (u.page == .settings or u.page == .install)) k ++ "LB</span><span class=\"key\">RB</span>Tabs</span>" else k ++ "LB</span><span class=\"key\">RB</span>Pages</span>",
         });
     }
 
-    /// Install shows one state at a time, and only what it needs: setup (the
-    /// disc, the folder, Build), building (the step, time left, Stop), done
-    /// (installed: go to Play; the folder's actions behind Manage) or failed (why,
-    /// Try again, Report, and the log, shown at once).
+    /// The build's state, which the Status tab shows, with only what it needs:
+    /// setup (nothing built: no Status tab), building (the step, time left,
+    /// Stop), done (installed: go to Play; the folder's actions behind Manage) or
+    /// failed (why, Try again, Report, and the log).
     fn installState(u: *Ui, busy: bool) InstallState {
         if (busy) return .building;
         if (removing.load(.acquire)) return .done;
-        if (u.reinstall) return .setup;
         if (result == .failed) return .failed;
         return if (result == .ok or u.built) .done else .setup;
+    }
+
+    /// The tab shown: Status has nothing to show before a build.
+    fn instTab(u: *Ui, busy: bool) InstallTab {
+        return if (u.inst_tab == .status and u.installState(busy) == .setup) .build else u.inst_tab;
     }
 
     fn drawInstall(u: *Ui, busy: bool, b: []u8) void {
         const now = GetTickCount64();
         const st = u.installState(busy);
-        inline for (.{ "setup", "building", "done", "failed" }) |s| ui_class("page-install", s, st == @field(@TypeOf(st), s));
-        ui_class("page-install", "logs", st == .failed or (u.show_log and st != .setup));
-        ui_class("page-install", "typing", u.type_paths);
-        if (st != u.inst_shown) { // its controls were just shown or hidden: the focus goes into what is left
+        if (st != u.inst_shown) { // a build started, ended or was uninstalled: show its state
+            u.inst_tab = if (st == .setup) .build else .status;
             if (u.inst_shown != null and u.page == .install) u.focusLater("page-install", .{}, false);
             u.inst_shown = st;
         }
+        const tab = u.instTab(busy);
+        inline for (.{ "setup", "building", "done", "failed" }) |s| ui_class("page-install", s, st == @field(InstallState, s));
+        inline for (.{ "status", "build", "log" }) |t| {
+            ui_class("page-install", "t-" ++ t, tab == @field(InstallTab, t));
+            ui_class("itab-" ++ t, "on", tab == @field(InstallTab, t));
+        }
+        ui_class("itab-status", "hidden", st == .setup);
+        ui_class("page-install", "typing", u.type_paths);
         var eta: [32]u8 = undefined;
         set("inst-title", "{s}", .{switch (st) {
             .setup => "Install",
@@ -804,9 +817,9 @@ const Ui = struct {
         if (short) set("out-status", "<span class=\"bad\">{d} GB free on this drive; {d} GB needed.</span>", .{ u.free_gb.?, need_gb })
         else if (ram_gb != 0 and ram_gb < 16) set("out-status", "<span class=\"gold\">Under 16 GB of RAM: the compile takes longer.</span>", .{})
         else set("out-status", "", .{});
-        const can = u.usable() or u.extracted;
+        const can = (u.usable() or u.extracted) and st != .building;
         ui_class("build", "off", !can);
-        set("build", "{s}", .{if (!can) "CHOOSE YOUR DISC IMAGE FIRST" else if (u.built) "BUILD AGAIN" else "BUILD THE GAME"});
+        set("build", "{s}", .{if (st == .building) "BUILDING&#x2026;" else if (!can) "CHOOSE YOUR DISC IMAGE FIRST" else if (u.built) "BUILD AGAIN" else "BUILD THE GAME"});
         set("eta", "{s}", .{if (can) std.fmt.bufPrint(b, "Takes {s}.", .{approx(&eta, estimateFromStamps(u.io))}) catch "" else ""});
         set("type-btn", "{s}", .{if (u.type_paths) "Hide the paths" else "Type the paths instead"});
 
@@ -834,15 +847,14 @@ const Ui = struct {
             .done => if (removing.load(.acquire))
                 set("build-result", "", .{})
             else if (u.manage)
-                set("build-result", "<div class=\"row actions\"><div class=\"btn\" onclick=\"open-out\">Open folder</div><div class=\"btn\" onclick=\"reinstall\">Build again&#x2026;</div><div class=\"btn danger\" id=\"b-uninstall\" onclick=\"uninstall-ask\">Uninstall&#x2026;</div><div class=\"grow\"/><div class=\"link\" onclick=\"manage\">Hide</div></div>", .{})
+                set("build-result", "<div class=\"row actions\"><div class=\"btn\" onclick=\"open-out\">Open folder</div><div class=\"btn\" onclick=\"itab\" value=\"build\">Build again&#x2026;</div><div class=\"btn danger\" id=\"b-uninstall\" onclick=\"uninstall-ask\">Uninstall&#x2026;</div><div class=\"grow\"/><div class=\"link\" onclick=\"manage\">Hide</div></div>", .{})
             else
                 set("build-result", "<div class=\"row actions\"><div class=\"link\" onclick=\"manage\">Manage the install&#x2026;</div></div>", .{}),
-            .failed => set("build-result", "<div class=\"gap\"/><p class=\"bad\">{f}</p><div class=\"row actions\"><div class=\"btn primary\" onclick=\"build\">Try again</div><div class=\"btn\" onclick=\"report\" value=\"build\">Report on GitHub</div><div class=\"grow\"/><div class=\"link\" onclick=\"reinstall\">Change the disc or folder</div></div>", .{esc(std.mem.sliceTo(&fail_msg, 0))}),
+            .failed => set("build-result", "<div class=\"gap\"/><p class=\"bad\">{f}</p><div class=\"row actions\"><div class=\"btn primary\" onclick=\"build\">Try again</div><div class=\"btn\" onclick=\"report\" value=\"build\">Report on GitHub</div><div class=\"grow\"/><div class=\"link\" onclick=\"itab\" value=\"build\">Change the disc or folder</div></div>", .{esc(std.mem.sliceTo(&fail_msg, 0))}),
             else => set("build-result", "", .{}),
         }
         const armed = busy and now - cancel_armed_at < 3000;
         set("stop", "{s}", .{if (busy and cancel.load(.acquire)) "Stopping&#x2026;" else if (armed) "Press again to stop" else "Stop the build"});
-        set("log-btn", "{s}", .{if (st == .failed) "" else if (u.show_log) "Hide the log" else "Show the log"});
 
         set("copied", "{s}", .{if (now - u.copied_at < 2000 and u.copied_at != 0) "<span class=\"good\">Copied. Paste it into your report.</span>" else "Send this with any problem report."});
         set("sysline", "launcher {s} &#x2014; {f}", .{ version, esc(std.mem.span(win_gpu_name())) });

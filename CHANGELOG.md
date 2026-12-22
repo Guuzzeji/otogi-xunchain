@@ -33,10 +33,10 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 - A new Quit button at the bottom of the launcher's list asks first, and warns if the game is still building.
 - In SteamOS Game Mode the launcher fills the screen without a title bar, scales to the screen, and A on a text
   field opens Steam's on-screen keyboard.
-- The launcher's Install page shows one step at a time: your disc and a big Build button; then the step it is on
-  and the time left; then "Otogi is installed", with Open folder, Build again and a new Uninstall
-  (it keeps your saves and settings) behind "Manage the install". The log stays out of the way unless the build
-  fails (it opens with Try again and Report) or you ask for it.
+- The launcher's Install page has three tabs, so you can always go back: Status (the step and time left while
+  building; "Otogi is installed" when done, with Open folder, Build again and a new Uninstall, which keeps your
+  saves and settings, behind "Manage the install"; or what went wrong, with Try again, Report and the log), Build
+  (your disc, the install folder and the Build button) and Log. Each shows only what it needs.
 - What's new and the release notes on Play can be scrolled with a controller.
 
 ### Fixed

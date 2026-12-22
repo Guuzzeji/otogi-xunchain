@@ -80,10 +80,10 @@ body {
 .item.hidden { display: none; }
 
 /* Settings tabs: LB / RB, or a tap. Not focusable, so up and down stay on the rows. */
-#tabs { flex: 0 0 auto; display: flex; flex-direction: row; padding: 0 36dp 6dp; border-bottom: 1dp #241b10; }
-#tabs .tab { padding: 8dp 16dp 10dp; font-size: 15dp; color: #9c8f78; border-bottom: 3dp transparent; transition: color border-color 0.18s cubic-out; }
-#tabs .tab:hover { color: #fff; }
-#tabs .tab.on { color: #fff; border-bottom-color: #d4a84b; }
+#tabs, .tabs { flex: 0 0 auto; display: flex; flex-direction: row; padding: 0 36dp 6dp; border-bottom: 1dp #241b10; }
+#tabs .tab, .tabs .tab { padding: 8dp 16dp 10dp; font-size: 15dp; color: #9c8f78; border-bottom: 3dp transparent; transition: color border-color 0.18s cubic-out; }
+#tabs .tab:hover, .tabs .tab:hover { color: #fff; }
+#tabs .tab.on, .tabs .tab.on { color: #fff; border-bottom-color: #d4a84b; }
 
 /* Button hints, pad or keyboard. */
 #hints { font-size: 13dp; color: #9c8f78; }
@@ -189,9 +189,11 @@ h4 { font-weight: bold; font-size: 13dp; letter-spacing: 1dp; color: #d4a84b; ma
 
 /* ── Install: one state at a time, only what it needs (main.zig drawInstall) ─ */
 .inst { max-width: 760dp; }
+/* Tabs: Status (what the build is doing or did), Build (the disc, the folder, Build), Log. */
+.inst .tabs { padding: 0 0 6dp; margin: 6dp 0 16dp; }
 #page-install .show-setup, #page-install .show-run, #page-install .show-log, #page-install .typed { display: none; }
-#page-install.setup .show-setup, #page-install.logs .show-log, #page-install.typing .typed { display: block; }
-#page-install.building .show-run, #page-install.done .show-run, #page-install.failed .show-run { display: block; }
+#page-install.t-build .show-setup, #page-install.t-status .show-run, #page-install.typing .typed { display: block; }
+#page-install.t-log .show-log, #page-install.t-status.failed .show-log { display: block; }
 #page-install.done #stop, #page-install.failed #stop, #page-install.done progress, #page-install.done .steps, #page-install.done #run-card > .actions { display: none; }
 .card.pick { display: flex; flex-direction: row; align-items: center; padding: 20dp 22dp; }
 .card.pick .what { flex: 1; min-width: 0; margin-right: 16dp; }
