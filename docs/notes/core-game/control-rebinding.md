@@ -1,6 +1,6 @@
 # Rebinding keys, mouse buttons and pad buttons (Discussion #40)
 
-Area: core-game · Status: fixed · Issues: Discussion #40 · Stages: none · Updated: 2026-12-21
+Area: core-game · Status: fixed · Issues: Discussion #40 · Stages: none · Updated: 2026-12-22
 
 ## Summary
 Every key, mouse button and pad button can be bound to any Xbox control, in the launcher's Settings and the pause menu's Controls tab. The toolkit's key map is untouched: a pressed key is translated into the Windows key code the toolkit's map already has for the bound control.
@@ -21,4 +21,8 @@ Every key, mouse button and pad button can be bound to any Xbox control, in the 
 
 ## Tested
 - `zig build test`: defaults equal the old map, names round-trip, swap, reserved keys, reset, `pad.remap`.
-- Not run: the game window and a real pad.
+- Game, by script (PostMessage, PrintWindow): F10 > Settings > Controls shows Reset and the Keyboard rows; Enter on Jump
+  shows "Press a key or button (Esc cancels)"; X then saved `key_a = X` and swapped `key_b = Z`; Reset put both back.
+- Launcher: after a caught key or pad button the rest of that frame's commands are dropped (`Ui.swallow`), else the
+  Enter, Space or A that was caught also clicked the focused row and started capture again. Not run on screen.
+- Not run: a real pad, the launcher window, the Linux (SDL) launcher.

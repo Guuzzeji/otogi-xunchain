@@ -435,7 +435,7 @@ const Ui = struct {
     manage: bool = false,
     remover: ?std.Thread = null,
     quit: bool = false,
-    swallow: bool = false, // this batch of commands bound a pad button: its Back and page step are not for the launcher
+    swallow: bool = false, // this batch of commands bound a key or pad button: the rest (its click, Back, page step) are that press
     /// A pad was seen: the first one focuses the page, as there is no pointer.
     pad_seen: bool = false,
     /// Where the focus goes after the next draw (a page it shows may just have
@@ -532,7 +532,7 @@ const Ui = struct {
         const eql = std.mem.eql;
         var step_buf: [16]u8 = undefined;
         const forward = !eql(u8, val, "-1");
-        if (u.swallow and (eql(u8, cmd, "back") or eql(u8, cmd, "page-step"))) return; // the pad button just bound to a control
+        if (u.swallow) return; // the key or pad button just bound to a control, not a click
         if (eql(u8, cmd, "page") or eql(u8, cmd, "tab") or eql(u8, cmd, "page-step")) logic.capture(""); // a row waiting for a key stops waiting
         if (eql(u8, cmd, "page")) {
             u.page = std.meta.stringToEnum(Page, val) orelse return;
@@ -669,7 +669,8 @@ const Ui = struct {
             const n = std.fmt.parseInt(u32, val, 10) catch return;
             const c: logic.Caught = if (eql(u8, cmd, "key-sc")) .{ .scancode = n } else if (eql(u8, cmd, "key-vk")) .{ .vk = n } else .{ .slot = n };
             const name = logic.caught(c) orelse {
-                if (c != .slot and std.mem.startsWith(u8, logic.capturing, "key_")) u.say("That key cannot be used.");
+                const esc_key = (c == .vk and n == 0x1B) or (c == .scancode and n == 41); // Esc cancels: "back" follows
+                if (c != .slot and !esc_key and std.mem.startsWith(u8, logic.capturing, "key_")) u.say("That key cannot be used.");
                 return;
             };
             var row: [32]u8 = undefined;
@@ -680,7 +681,7 @@ const Ui = struct {
             const other = logic.swapped(u.entries(), key, name, &swap_buf);
             u.setSetting(key, name);
             if (other) |o| u.setSetting(o[0], o[1]);
-            u.swallow = c == .slot;
+            u.swallow = true;
         } else if (eql(u8, cmd, "res-custom")) {
             u.res_custom = true;
             u.loadSettings();
@@ -849,7 +850,9 @@ const Ui = struct {
         set("out-path", "{f}", .{esc(std.mem.sliceTo(&out_buf, 0))});
         // Free space and RAM only when they are a problem.
         const short = if (u.free_gb) |f| f < need_gb else false;
-        if (short) set("out-status", "<span class=\"bad\">{d} GB free on this drive; {d} GB needed.</span>", .{ u.free_gb.?, need_gb }) else if (ram_gb != 0 and ram_gb < 16) set("out-status", "<span class=\"gold\">Under 16 GB of RAM: the compile takes longer.</span>", .{}) else set("out-status", "", .{});
+        if (short) set("out-status", "<span class=\"bad\">{d} GB free on this drive; {d} GB needed.</span>", .{ u.free_gb.?, need_gb })
+        else if (ram_gb != 0 and ram_gb < 16) set("out-status", "<span class=\"gold\">Under 16 GB of RAM: the compile takes longer.</span>", .{})
+        else set("out-status", "", .{});
         const can = (u.usable() or u.extracted) and st != .building;
         ui_class("build", "off", !can);
         set("build", "{s}", .{if (st == .building) "BUILDING&#x2026;" else if (!can) "CHOOSE YOUR DISC IMAGE FIRST" else if (u.built) "BUILD AGAIN" else "BUILD THE GAME"});
@@ -902,7 +905,7 @@ const Ui = struct {
     fn copyLog(u: *Ui, name: []const u8) bool {
         var p: [1100]u8 = undefined;
         const path = std.fmt.bufPrint(&p, os("{s}\\{s}"), .{ std.mem.sliceTo(&out_buf, 0), name }) catch return false;
-        const text = Io.Dir.cwd().readFileAllocOptions(u.io, path, u.gpa, .limited(64 << 20), .of(u8), 0) catch return false;
+        const text =Io.Dir.cwd().readFileAllocOptions(u.io, path, u.gpa, .limited(64 << 20), .of(u8), 0) catch return false;
         defer u.gpa.free(text);
         ui_clipboard(text.ptr);
         return true;
@@ -1187,7 +1190,7 @@ const Ui = struct {
                 if (!now and !hasLauncher(r)) continue; // before the launcher: nothing to switch to
                 rows += 1;
                 w.print("<div class=\"verrow{s}\" onclick=\"pick-version\" value=\"{f}\">v{f}{s}</div>", .{
-                    if (std.mem.eql(u8, tag, u.picked)) " on" else "",                                                                                               esc(tag), esc(tag),
+                    if (std.mem.eql(u8, tag, u.picked)) " on" else "", esc(tag), esc(tag),
                     if (now) "<span class=\"tag now\">INSTALLED</span>" else if (logic.newer(tag, build_info.version)) "<span class=\"tag new\">NEW</span>" else "",
                 }) catch return;
             }
@@ -1507,7 +1510,7 @@ fn move(gpa: std.mem.Allocator, from: []const u8, to: []const u8) !void {
         if (std.c.rename(a, b) != 0) return error.RenameFailed;
         return;
     }
-    const a = try std.unicode.utf8ToUtf16LeAllocZ(gpa, from);
+    const a =try std.unicode.utf8ToUtf16LeAllocZ(gpa, from);
     defer gpa.free(a);
     const b = try std.unicode.utf8ToUtf16LeAllocZ(gpa, to);
     defer gpa.free(b);
@@ -1878,7 +1881,7 @@ fn writeSettings(c: *Ctx) !void {
     const w = &out.writer;
     var today: [16]u8 = undefined;
     try w.print("; Otogi XUnchain {s}: Otogi: Myth of Demons, PC recompilation\n", .{version});
-    try w.print("; Written by otogi-xunchain on {s}. Rebuilding keeps your values.\n", .{date(&today, @intCast(Io.Clock.real.now(io).nanoseconds))});
+    try w.print("; Written by otogi-xunchain on {s}. Rebuilding keeps your values.\n", .{date(&today,@intCast(Io.Clock.real.now(io).nanoseconds))});
     // This version's section of CHANGELOG.md (in the unpacked source).
     const log = cwd.readFileAlloc(io, c.path("{s}\\CHANGELOG.md", .{c.work}), c.gpa, .limited(1 << 20)) catch "";
     const head = "## [" ++ build_info.version ++ "]";
@@ -1956,7 +1959,7 @@ fn download(c: *Ctx, url: []const u8, dest: []const u8) !void {
     const status = try httpGet(c.io, c.gpa, url, &w.interface);
     try w.interface.flush();
     if (status != .ok) {
-        c.say("HTTP {d}", .{@backingInt(status)});
+        c.say("HTTP {d}", .{@intFromEnum(status)});
         return error.DownloadFailed;
     }
 }

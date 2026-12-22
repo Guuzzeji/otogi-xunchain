@@ -255,7 +255,7 @@ const binding_known = blk: {
 };
 
 pub const known = base_known ++ binding_known ++ [_]Known{
-    .{ .key = "reset_controls", .label = "Reset controls to default", .kind = .action, .tab = .controls },
+    .{ .key = "reset_controls", .label = "Reset controls to default", .kind = .action, .live = true, .tab = .controls },
 };
 
 pub fn isBinding(key: []const u8) bool {
@@ -353,7 +353,7 @@ pub fn knownSetting(key: []const u8) ?Known {
 /// through tabs and pages.
 pub fn cycle(comptime E: type, e: E, forward: bool) E {
     const n = std.meta.tags(E).len;
-    return @fromBackingInt(@intCast((@as(usize, @backingInt(e)) + if (forward) 1 else n - 1) % n));
+    return @enumFromInt((@as(usize, @intFromEnum(e)) + if (forward) 1 else n - 1) % n);
 }
 
 test cycle {
