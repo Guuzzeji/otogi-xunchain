@@ -6,7 +6,7 @@ Area: core-game · Status: fixed · Issues: #8 · Stages: none (milestone M4) ·
 SDL3 owns the window, its events and the pads, and nothing else; ANGLE still draws and XAudio2 still plays. `src/input.zig` replaces the toolkit's XInput device and exports the same five `xbox_Input*` functions.
 
 ## Where
-- Host: `src/input.zig` (replaces `xboxrecomp` `input/xinput_device.c`, left out of the build); `src/main.zig` (sets `RECOMP_KEYBOARD`, `xbox_InputKeySet`); `src/input.zig` (`keyVk`, key events).
+- Host: `src/input.zig` (replaces `xboxrecomp` `input/xinput_device.c`, left out of the build); `src/main.zig` (sets `RECOMP_KEYBOARD`, `xbox_InputKeySet`); `src/input.zig` (`rebind`, key events).
 - Commit: `fa4dbca` (Move the window and input to SDL3; make the keyboard work).
 - Prebuilt `SDL3.dll` pinned in `build.zig.zon`.
 
@@ -16,7 +16,7 @@ Commit `fa4dbca` (Move the window and input to SDL3; make the keyboard work):
 extern fn SDL_SetMainReady() void; // SDL_main.h, which also renames main
 _ = sdl.SDL_SetWindowFullscreenMode(window, if (on and window_mode == 2 and fullMode(&mode)) &mode else null);
 SDL_SetMainReady();
-sdl.SDL_EVENT_KEY_DOWN, sdl.SDL_EVENT_KEY_UP => if (keyVk(e.key.scancode)) |vk| xbox_InputKeySet(vk, @intFromBool(e.key.down)),
+sdl.SDL_EVENT_KEY_DOWN, sdl.SDL_EVENT_KEY_UP => { ... key_vk[scancode] ... xbox_InputKeySet(key_vk[sc], down) }, // the table is settings.ini key_* (control-rebinding.md)
 ```
 
 ## Details

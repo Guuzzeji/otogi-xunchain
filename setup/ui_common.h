@@ -91,6 +91,49 @@ extern "C" void ui_attr(const char* id, const char* name, const char* value) {
     if (!el->HasAttribute(name) || el->GetAttribute<Rml::String>(name, "") != value) el->SetAttribute(name, Rml::String(value));
 }
 
+// Pictures that scale (class "fit"; data-w, data-h: their size in em, an em
+// being 10dp at 1x). Every length inside them is in em, so their font size
+// scales the whole picture and it stays laid out (clicks, scrolling to the
+// focus). Each frame, before Update: the size that fits the parent's width
+// and the height of the page they scroll in, 0.75x to 1.5x; the width wins.
+// data-fill: the picture's full height in em; it gets the page's height up to
+// that (the Keyboard tab: the list under the keyboard scrolls, not the page).
+// And the hovered or focused element's data-light lights (class "lit") the
+// elements whose data-c is the same (the Keyboard tab's keys).
+static void fitPictures(Rml::Context* ctx) {
+    Rml::String light;
+    for (Rml::Element* e : {ctx->GetHoverElement(), ctx->GetFocusElement()})
+        for (; e && light.empty(); e = e->GetParentNode()) light = e->GetAttribute<Rml::String>("data-light", "");
+    const float dp = ctx->GetDensityIndependentPixelRatio();
+    for (int d = 0; d < ctx->GetNumDocuments(); d++) {
+        Rml::ElementList els;
+        ctx->GetDocument(d)->GetElementsByClassName(els, "fit");
+        for (Rml::Element* el : els) {
+            Rml::Element* parent = el->GetParentNode();
+            if (!parent || parent->GetClientWidth() <= 0) continue; // on a hidden page
+            float page = float(ctx->GetDimensions().y);
+            for (Rml::Element* p = parent; p; p = p->GetParentNode()) {
+                const auto o = p->GetComputedValues().overflow_y();
+                if (o == Rml::Style::Overflow::Auto || o == Rml::Style::Overflow::Scroll) { page = p->GetClientHeight(); break; }
+            }
+            const float w = el->GetAttribute<float>("data-w", 80) * 10 * dp, h = el->GetAttribute<float>("data-h", 40) * 10 * dp;
+            const float s = Rml::Math::Min(parent->GetClientWidth() / w, Rml::Math::Clamp(page / h, 0.75f, 1.5f));
+            const float px = Rml::Math::Round(10 * dp * s * 4) / 4;
+            if (el->GetComputedValues().font_size() != px) el->SetProperty(Rml::PropertyId::FontSize, Rml::Property(px, Rml::Unit::PX));
+            if (el->HasAttribute("data-fill")) {
+                const float fill = Rml::Math::Round(Rml::Math::Min(page - 2.6f * px, el->GetAttribute<float>("data-fill", 0) * px));
+                if (el->GetComputedValues().height().value != fill) el->SetProperty(Rml::PropertyId::Height, Rml::Property(fill, Rml::Unit::PX));
+            }
+        }
+        Rml::ElementList lit;
+        ctx->GetDocument(d)->QuerySelectorAll(lit, "[data-c]");
+        for (Rml::Element* e : lit) {
+            const bool on = !light.empty() && e->GetAttribute<Rml::String>("data-c", "") == light;
+            if (e->IsClassSet("lit") != on) e->SetClass("lit", on);
+        }
+    }
+}
+
 extern "C" void ui_class(const char* id, const char* cls, bool on) {
     if (Rml::Element* el = byId(id))
         if (el->IsClassSet(cls) != on) el->SetClass(cls, on);

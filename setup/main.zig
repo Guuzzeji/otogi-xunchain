@@ -210,6 +210,7 @@ const embedded = .{
     .{ "art/title.png", @embedFile("assets/art/title.png") },
     .{ "art/raikoh.png", @embedFile("assets/art/raikoh.png") },
     .{ "art/brush.png", @embedFile("assets/art/brush.png") },
+    .{ "art/pad.png", @embedFile("assets/art/pad.png") }, // Kenney's Input Prompts (CC0), the Controller tab
     .{ "ShipporiMinchoB1-Bold.ttf", @embedFile("assets/ShipporiMinchoB1-Bold.ttf") },
 };
 
@@ -384,6 +385,7 @@ pub fn main(init: std.process.Init) !void {
         }
         for (cmds[0..cmds_len]) |*c| u.handle(c.cmd[0..c.cmd_len], c.val[0..c.val_len]);
         cmds_len = 0;
+        u.swallow = false;
         if (u.quit) break;
         if (news.update.load(.acquire) == .ready) return u.relaunch();
         u.tailLog();
@@ -434,6 +436,7 @@ const Ui = struct {
     manage: bool = false,
     remover: ?std.Thread = null,
     quit: bool = false,
+    swallow: bool = false, // this batch of commands bound a key or pad button: the rest (its click, Back, page step) are that press
     /// A pad was seen: the first one focuses the page, as there is no pointer.
     pad_seen: bool = false,
     /// Where the focus goes after the next draw (a page it shows may just have
@@ -530,6 +533,8 @@ const Ui = struct {
         const eql = std.mem.eql;
         var step_buf: [16]u8 = undefined;
         const forward = !eql(u8, val, "-1");
+        if (u.swallow) return; // the key or pad button just bound to a control, not a click
+        if (eql(u8, cmd, "page") or eql(u8, cmd, "tab") or eql(u8, cmd, "page-step")) logic.capture(""); // a row waiting for a key stops waiting
         if (eql(u8, cmd, "page")) {
             u.page = std.meta.stringToEnum(Page, val) orelse return;
             if (u.page == .settings or u.page == .saves or u.page == .help) u.refresh();
@@ -555,6 +560,10 @@ const Ui = struct {
             u.loadSettings();
         } else if (eql(u8, cmd, "back")) {
             // B / Esc: up one level, as in the pause menu. From the list: the quit question.
+            if (logic.capturing.len != 0) { // first, a row waiting for a key stops waiting
+                logic.capture("");
+                return u.loadSettings();
+            }
             if (u.confirm != .none) {
                 const was = u.confirm;
                 u.confirm = .none;
@@ -645,7 +654,35 @@ const Ui = struct {
             openOut("settings.ini");
         } else if (logic.formCommand(u.entries(), cmd, val, &step_buf)) |kv| {
             if (eql(u8, cmd, "set:resolution")) u.res_custom = false;
+            var swap_buf: [32]u8 = undefined;
+            const other = logic.swapped(u.entries(), kv[0], kv[1], &swap_buf);
             u.setSetting(kv[0], kv[1]);
+            if (other) |o| u.setSetting(o[0], o[1]); // the control that had it takes the old one
+        } else if (std.mem.startsWith(u8, cmd, "bind:")) {
+            logic.capture(logic.bindKey(u.entries(), cmd[5..]));
+            u.loadSettings();
+        } else if (eql(u8, cmd, "reset-controls")) {
+            u.resetControls(std.meta.stringToEnum(logic.Tab, val) orelse return);
+        } else if (eql(u8, cmd, "key-sc") or eql(u8, cmd, "key-vk") or eql(u8, cmd, "pad-slot")) {
+            // From window.cpp / window_sdl.cpp: a key (SDL scancode, Windows key code)
+            // or a pad slot (logic.pad_slots) newly pressed, whatever the page.
+            if (logic.capturing.len == 0) return;
+            const n = std.fmt.parseInt(u32, val, 10) catch return;
+            const c: logic.Caught = if (eql(u8, cmd, "key-sc")) .{ .scancode = n } else if (eql(u8, cmd, "key-vk")) .{ .vk = n } else .{ .slot = n };
+            const name = logic.caught(c) orelse {
+                const esc_key = (c == .vk and n == 0x1B) or (c == .scancode and n == 41); // Esc cancels: "back" follows
+                if (c != .slot and !esc_key and std.mem.startsWith(u8, logic.capturing, "key_")) u.say("That key cannot be used.");
+                return;
+            };
+            var row: [32]u8 = undefined;
+            const key = row[0..logic.capturing.len];
+            @memcpy(key, logic.capturing);
+            logic.capture("");
+            var swap_buf: [32]u8 = undefined;
+            const other = logic.swapped(u.entries(), key, name, &swap_buf);
+            u.setSetting(key, name);
+            if (other) |o| u.setSetting(o[0], o[1]);
+            u.swallow = true;
         } else if (eql(u8, cmd, "res-custom")) {
             u.res_custom = true;
             u.loadSettings();
@@ -961,14 +998,13 @@ const Ui = struct {
         const es = u.entries();
         // The tab's rows. The form's shape (keys and choices) is set once; values
         // go on by id, so a click keeps the controller's focus where it is.
-        var rows: std.ArrayList(logic.Entry) = .empty;
-        for (es) |e| if (logic.tabOf(e.key) == u.tab) rows.append(a, e) catch return;
+        const rows = logic.tabRows(a, es, u.tab) catch return;
         inline for (comptime std.meta.fieldNames(logic.Tab)) |t| ui_class("tab-" ++ t, "on", u.tab == @field(logic.Tab, t));
         var out: std.Io.Writer.Allocating = .init(a);
-        logic.formRml(&out.writer, rows.items, modes[0..modes_len], false) catch return;
+        logic.formRml(&out.writer, rows, modes[0..modes_len], false) catch return;
         out.writer.writeByte(0) catch return;
         setRml("settings-list", @ptrCast(out.written().ptr));
-        logic.formValues(rows.items, modes[0..modes_len], u.res_custom);
+        logic.formValues(rows, modes[0..modes_len], u.res_custom);
 
         var v: [600]u8 = undefined;
         var sum: std.Io.Writer = .fixed(&v);
@@ -989,6 +1025,17 @@ const Ui = struct {
         Io.Dir.cwd().writeFile(u.io, .{ .sub_path = path, .data = new }) catch return u.say("Could not write settings.ini.");
         u.loadSettings();
         u.say("Saved. Takes effect the next time the game starts.");
+    }
+
+    fn resetControls(u: *Ui, tab: logic.Tab) void {
+        if (u.ini.len == 0) return u.say("Install the game first: settings.ini comes with it.");
+        const new = logic.withControlDefaults(u.gpa, u.ini, tab) catch return;
+        defer u.gpa.free(new);
+        var p: [1100]u8 = undefined;
+        const path = std.fmt.bufPrint(&p, os("{s}\\settings.ini"), .{std.mem.sliceTo(&out_buf, 0)}) catch return;
+        Io.Dir.cwd().writeFile(u.io, .{ .sub_path = path, .data = new }) catch return u.say("Could not write settings.ini.");
+        u.loadSettings();
+        u.say(if (tab == .controller) "Controller buttons are back to their defaults." else "Keys and mouse buttons are back to their defaults.");
     }
 
     // ── Saves: the game's memory unit, %LOCALAPPDATA%\Otogi (src/main.zig) ──

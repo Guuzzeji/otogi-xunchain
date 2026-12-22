@@ -36,10 +36,20 @@ static Graph* graph(const Rml::String& id, int w) {
     return nullptr;
 }
 
-// Texture sources "graph:<id>" are the bar graphs; anything else as RmlUi's GL3 renderer loads it.
+extern "C" unsigned char* ui_png(const char* path, int* w, int* h); // ui.zig: premultiplied RGBA; free()
+
+// Texture sources "graph:<id>" are the bar graphs, *.png decoded in Zig (the
+// controller picture); anything else as RmlUi's GL3 renderer loads it.
 class Renderer : public RenderInterface_GL3 {
 public:
     Rml::TextureHandle LoadTexture(Rml::Vector2i& dims, const Rml::String& source) override {
+        if (source.size() > 4 && source.compare(source.size() - 4, 4, ".png") == 0) {
+            unsigned char* px = ui_png(source.c_str(), &dims.x, &dims.y);
+            if (!px) return {};
+            Rml::TextureHandle t = GenerateTexture({px, (size_t)dims.x * dims.y * 4}, dims);
+            free(px);
+            return t;
+        }
         if (source.rfind("graph:", 0) != 0) return RenderInterface_GL3::LoadTexture(dims, source);
         Graph* g = graph(source.substr(6), 0);
         if (!g) return {};
@@ -231,6 +241,7 @@ extern "C" void ui_frame(int w, int h, float ratio0, float ratio1, int corner, f
         if (!doc[i] || !doc[i]->IsVisible()) continue;
         if (ctx[i]->GetDimensions() != Rml::Vector2i(vw, vh)) ctx[i]->SetDimensions({vw, vh});
         if (ctx[i]->GetDensityIndependentPixelRatio() != ratio[i]) ctx[i]->SetDensityIndependentPixelRatio(ratio[i]);
+        fitPictures(ctx[i]);
         ctx[i]->Update();
         any = true;
     }

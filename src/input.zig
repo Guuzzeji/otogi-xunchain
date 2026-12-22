@@ -7,6 +7,7 @@
 //! last state.
 const std = @import("std");
 const sdl = @import("sdl");
+const logic = @import("logic");
 const pad = @import("pad.zig");
 const settings_menu = @import("settings_menu.zig");
 const cheats = @import("cheats.zig");
@@ -35,9 +36,17 @@ var mouse: [2]f32 = .{ 0, 0 }; // travel since the game last read the pad
 var mouse_btn: u8 = 0; // held: 1 left, 2 middle, 4 right, 8 and 16 side
 /// Stick floats per mouse count, before cam_speed.
 const mouse_k = 0.04;
-/// What each mouse button presses (bAnalogButtons): left small attack (B),
-/// middle lock-on (LT), right great attack (Y), side buttons spell (X), dash (RT).
-const mouse_map = [5]u3{ 1, 6, 3, 2, 7 };
+/// What each mouse button presses (bAnalogButtons): by default left small attack
+/// (B), middle lock-on (LT), right great attack (Y), side buttons spell (X), dash
+/// (RT). settings.ini mouse_* (rebind()).
+var mouse_map = [5]u3{ 1, 6, 3, 2, 7 };
+// Key and pad bindings (settings.ini key_*, pad_*), read on the render thread:
+// what each key (SDL scancode) presses, as the Windows key code the toolkit's key
+// map has, and which pad slot plays each control (pad.remap).
+var key_vk: [256]u8 = @splat(0);
+var pad_slots: [16]u8 = .{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+var bound = false; // rebind() has run
+var slots_prev: u16 = 0; // the pad slots held at the last poll
 
 /// Port 0's right stick as the game's pad read left it (manual.zig): `f` the
 /// floats past its dead zone, which set how fast the camera turns, `raw` the
@@ -78,7 +87,11 @@ pub fn event(e: *const sdl.SDL_Event) void {
             sdl.SDL_CloseGamepad(p.*);
             p.* = null;
         },
-        sdl.SDL_EVENT_KEY_DOWN, sdl.SDL_EVENT_KEY_UP => if (keyVk(e.key.scancode)) |vk| xbox_InputKeySet(vk, @intFromBool(e.key.down)),
+        sdl.SDL_EVENT_KEY_DOWN, sdl.SDL_EVENT_KEY_UP => {
+            if (!bound) rebind();
+            const sc: usize = @intCast(e.key.scancode);
+            if (sc < key_vk.len and key_vk[sc] != 0) xbox_InputKeySet(key_vk[sc], @intFromBool(e.key.down));
+        },
         sdl.SDL_EVENT_MOUSE_MOTION => if (captured) {
             mtx.lock();
             mouse[0] += e.motion.xrel;
@@ -102,26 +115,32 @@ pub fn event(e: *const sdl.SDL_Event) void {
     }
 }
 
-/// The Windows key code the toolkit's key map (input/keyboard.c) names.
-fn keyVk(sc: sdl.SDL_Scancode) ?c_int {
-    const s: c_int = @intCast(sc);
-    if (s >= sdl.SDL_SCANCODE_A and s <= sdl.SDL_SCANCODE_Z) return 'A' + (s - sdl.SDL_SCANCODE_A);
-    if (s >= sdl.SDL_SCANCODE_1 and s <= sdl.SDL_SCANCODE_9) return '1' + (s - sdl.SDL_SCANCODE_1);
-    return switch (s) {
-        sdl.SDL_SCANCODE_UP => 0x26,
-        sdl.SDL_SCANCODE_DOWN => 0x28,
-        sdl.SDL_SCANCODE_LEFT => 0x25,
-        sdl.SDL_SCANCODE_RIGHT => 0x27,
-        sdl.SDL_SCANCODE_RETURN => 0x0D,
-        sdl.SDL_SCANCODE_BACKSPACE => 0x08,
-        sdl.SDL_SCANCODE_LSHIFT, sdl.SDL_SCANCODE_RSHIFT => 0x10,
-        sdl.SDL_SCANCODE_LCTRL, sdl.SDL_SCANCODE_RCTRL => 0x11,
-        sdl.SDL_SCANCODE_KP_8 => 0x68,
-        sdl.SDL_SCANCODE_KP_2 => 0x62,
-        sdl.SDL_SCANCODE_KP_4 => 0x64,
-        sdl.SDL_SCANCODE_KP_6 => 0x66,
-        else => null,
-    };
+/// Read the bindings again: settings.ini key_*, pad_* and mouse_*, which reach us
+/// as RECOMP_* (empty or missing = the default, the map the game always had).
+/// Render thread: at the first key or poll, and when the pause menu saves one.
+pub fn rebind() void {
+    bound = true;
+    var names: [logic.controls.len][]const u8 = undefined;
+    for (logic.controls, &names) |c, *n| n.* = setting("key_", c.id);
+    key_vk = logic.keyTable(&names);
+    xbox_InputKeysClear(); // a key held across the change would stay held
+    for (logic.controls[0..16], &pad_slots, 0..) |c, *s, i| s.* = logic.padSlot(setting("pad_", c.id)) orelse @intCast(i);
+    mtx.lock();
+    for (logic.mouse, &mouse_map) |m, *a| {
+        const v = setting("", m[0]);
+        for (logic.controls[0..8], 0..) |c, i| {
+            if (std.mem.eql(u8, c.id, if (v.len == 0) m[2] else v)) a.* = @intCast(i);
+        }
+    }
+    mtx.unlock();
+}
+
+/// The environment's value of settings.ini `prefix ++ id` ("" = not set).
+fn setting(prefix: []const u8, id: []const u8) []const u8 {
+    var b: [48:0]u8 = undefined;
+    const n = std.fmt.bufPrintSentinel(&b, "RECOMP_{s}{s}", .{ prefix, id }, 0) catch return "";
+    for (n[7..]) |*c| c.* = std.ascii.toUpper(c.*);
+    return std.mem.span(std.c.getenv(n) orelse return "");
 }
 
 fn read(g: *sdl.SDL_Gamepad) pad.Pad {
@@ -146,6 +165,7 @@ fn read(g: *sdl.SDL_Gamepad) pad.Pad {
 
 /// Read the pads and send them the rumble (render thread, after the events).
 pub fn poll(window: ?*sdl.SDL_Window, menu_open: bool) void {
+    if (!bound) rebind();
     const grab = !menu_open and !settings_menu.open and if (std.c.getenv("RECOMP_MOUSE_CAMERA")) |e| e[0] != '0' else true;
     if (grab != captured) {
         captured = grab;
@@ -169,15 +189,22 @@ pub fn poll(window: ?*sdl.SDL_Window, menu_open: bool) void {
     if (combo) combo_held = true;
     if (m.buttons & 0x30 == 0) combo_held = false;
     if (combo_held) m.buttons &= ~@as(u16, 0x30);
+    const slots = pad.slotsDown(m); // before the menu clears m: what a pad row catches
+    const fresh = slots & ~slots_prev;
+    slots_prev = slots;
     if (settings_menu.open) {
         // The menu's: d-pad or left stick moves, A picks, B goes back, LB/RB switch tabs.
+        // Always the buttons themselves, never the bindings, so a bad one cannot lock
+        // anyone out. A pad row catching the next button takes them all.
         var dirs = m.buttons & 0xF;
         const dead = 16000;
         if (m.axes[1] > dead) dirs |= 1; // up (read() flips SDL's Y)
         if (m.axes[1] < -dead) dirs |= 2;
         if (m.axes[0] < -dead) dirs |= 4;
         if (m.axes[0] > dead) dirs |= 8;
-        settings_menu.pad(dirs, m.analog[0] != 0, m.analog[1] != 0, m.analog[4] != 0, m.analog[5] != 0);
+        if (settings_menu.catchPad(fresh, slots)) {
+            settings_menu.pad(0, false, false, false, false);
+        } else settings_menu.pad(dirs, m.analog[0] != 0, m.analog[1] != 0, m.analog[4] != 0, m.analog[5] != 0);
         m = .{};
     }
     // With a pad in hand the pointer over the game is in the way: hide it.
@@ -189,7 +216,7 @@ pub fn poll(window: ?*sdl.SDL_Window, menu_open: bool) void {
         std.debug.print("[INPUT] mouse pointer {s}\n", .{if (hide) "hidden: a pad is connected" else "shown"});
     }
     mtx.lock();
-    now = m;
+    now = pad.remap(m, &pad_slots);
     connected = any;
     const want = motors;
     mtx.unlock();

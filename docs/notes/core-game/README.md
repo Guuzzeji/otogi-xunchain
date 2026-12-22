@@ -18,6 +18,7 @@ How the game's own code runs on the host: boot, the Xbox stand-ins (disc I/O, in
 - [boot-unhandled-probes.md](boot-unhandled-probes.md): missing disc files and `cli`/`sti` the host does not handle.
 - [frame-rate-30hz.md](frame-rate-30hz.md): Swap paced to 30 Hz on a vblank grid.
 - [pad-input.md](pad-input.md): dead zones, button map, modern-pad adapter, multi-pad merge, camera inversion.
+- [control-rebinding.md](control-rebinding.md): `key_*`, `pad_*` and `mouse_*` bindings, the swap, the capture, the reset (Discussion #40).
 - [camera-speed-and-mouse.md](camera-speed-and-mouse.md): `cam_speed` and the mouse camera (Discussion #40).
 - [field-of-view.md](field-of-view.md): the `fov` setting and how the projection uses it.
 - [sdl3-host-layer.md](sdl3-host-layer.md): SDL3 as window, input and fullscreen; keyboard capture.

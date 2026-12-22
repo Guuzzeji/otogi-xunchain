@@ -97,6 +97,10 @@ test "the art decodes as Windows does" {
     const title = try decode(gpa, @embedFile("assets/art/title.png"));
     defer gpa.free(title.px);
     try std.testing.expectEqual([4]u8{ 138, 83, 86, 255 }, pixel(title, 512, 256)); // RGB
+    const pad = try decode(gpa, @embedFile("assets/art/pad.png")); // Edge's PNG writer, not the others'
+    defer gpa.free(pad.px);
+    try std.testing.expectEqual([4]u8{ 0, 0, 0, 0 }, pixel(pad, 0, 767));
+    try std.testing.expectEqual([4]u8{ 255, 255, 255, 255 }, pixel(pad, 416, 448));
     const brush = try decode(gpa, @embedFile("assets/art/brush.png"));
     defer gpa.free(brush.px);
     try std.testing.expectEqual([4]u8{ 0, 0, 0, 0 }, pixel(brush, 0, 0)); // RGBA

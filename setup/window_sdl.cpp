@@ -164,6 +164,26 @@ static void pad() {
             (btn(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) ? LB : 0) | (btn(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) ? RB : 0);
     // Only while the launcher is the active window: not while playing the game.
     if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)) return (void)(held = b);
+    // A pad row in Settings catches the next button (Zig: logic.pad_slots' order). Sent
+    // before the clicks below, which Zig ignores for a button it just took.
+    {
+        static int slots_prev;
+        const SDL_GamepadButton order[16] = {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
+                                             SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_GAMEPAD_BUTTON_INVALID, SDL_GAMEPAD_BUTTON_INVALID, SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_DOWN,
+                                             SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_START, SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_BUTTON_LEFT_STICK,
+                                             SDL_GAMEPAD_BUTTON_RIGHT_STICK};
+        int slots = 0;
+        for (int i = 0; i < 16; i++) slots |= (order[i] != SDL_GAMEPAD_BUTTON_INVALID && btn(order[i])) << i;
+        if (SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > dead) slots |= 1 << 6;
+        if (SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > dead) slots |= 1 << 7;
+        const int fresh = slots & ~slots_prev;
+        slots_prev = slots;
+        if (fresh) {
+            char n[4];
+            snprintf(n, sizeof n, "%d", __builtin_ctz(fresh));
+            ui_event("pad-slot", n);
+        }
+    }
     int down = b & ~held;
     const int dirs = UP | DOWN | LEFT | RIGHT;
     Uint64 now = SDL_GetTicks();
@@ -209,6 +229,11 @@ extern "C" bool ui_frame() {
             setDp();
             break;
         case SDL_EVENT_KEY_DOWN: { // Enter or Space on a focused button clicks it; Esc is back (out of a text field first)
+            if (!e.key.repeat) { // a row in Settings waiting for a key (Zig: logic.caught)
+                char n[8];
+                snprintf(n, sizeof n, "%d", (int)e.key.scancode);
+                ui_event("key-sc", n);
+            }
             Rml::Element* f = context->GetFocusElement();
             const bool typing = f && f->GetTagName() == "input";
             if ((e.key.key == SDLK_RETURN || e.key.key == SDLK_SPACE) && f && f->HasAttribute("onclick") && !typing) {
@@ -230,6 +255,7 @@ extern "C" bool ui_frame() {
         RmlSDL::InputEventHandler(context, window, e);
     }
     pad();
+    fitPictures(context);
     context->Update();
     glViewport(0, 0, win_w, win_h);
     glClearColor(0, 0, 0, 1);
