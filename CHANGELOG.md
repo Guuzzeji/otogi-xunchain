@@ -7,6 +7,8 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-22
+
 ### Added
 - Rebind the controls (Discussion #40), in the launcher's Settings and in the pause menu (F10). Every keyboard key,
   every controller button and each mouse button can be set to any Xbox control: choose one and press the new key or
