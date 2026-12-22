@@ -196,8 +196,7 @@ fn back() void {
 /// LB / RB (Q / E): the tab before or after.
 fn nextTab(forward: bool) void {
     if (view != .settings) return;
-    const n = comptime std.meta.fieldNames(logic.Tab).len;
-    tab = @fromBackingInt(@intCast((@as(usize, @backingInt(tab)) + if (forward) 1 else n - 1) % n));
+    tab = logic.cycle(logic.Tab, tab, forward);
     go(.settings);
 }
 

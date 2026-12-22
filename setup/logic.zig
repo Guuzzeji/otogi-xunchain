@@ -107,6 +107,19 @@ pub fn knownSetting(key: []const u8) ?Known {
     return null;
 }
 
+/// The next or the previous of an enum's values, wrapping around: LB / RB
+/// through tabs and pages.
+pub fn cycle(comptime E: type, e: E, forward: bool) E {
+    const n = std.meta.tags(E).len;
+    return @enumFromInt((@as(usize, @intFromEnum(e)) + if (forward) 1 else n - 1) % n);
+}
+
+test cycle {
+    try std.testing.expectEqual(Tab.graphics, cycle(Tab, .display, true));
+    try std.testing.expectEqual(Tab.other, cycle(Tab, .display, false));
+    try std.testing.expectEqual(Tab.display, cycle(Tab, .other, true));
+}
+
 /// The F10 page's tab for a setting; keys the table lacks go under Other.
 pub fn tabOf(key: []const u8) Tab {
     return if (knownSetting(key)) |k| k.tab else .other;

@@ -176,11 +176,21 @@ static LRESULT WINAPI wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_CLOSE:
         PostQuitMessage(0);
         return 0;
-    case WM_KEYDOWN: // Enter or Space on a focused button clicks it
-        if ((wp == VK_RETURN || wp == VK_SPACE) && context) {
+    case WM_KEYDOWN: // Enter or Space on a focused button clicks it; Esc is back (out of a text field first)
+        if (context) {
             Rml::Element* f = context->GetFocusElement();
-            if (f && f->HasAttribute("onclick") && f->GetTagName() != "input") {
+            const bool typing = f && f->GetTagName() == "input";
+            if ((wp == VK_RETURN || wp == VK_SPACE) && f && f->HasAttribute("onclick") && !typing) {
                 f->Click();
+                return 0;
+            }
+            if (wp == VK_ESCAPE) {
+                if (typing) doc->Focus();
+                else ui_event("back", "");
+                return 0;
+            }
+            if (wp >= VK_LEFT && wp <= VK_DOWN && (!f || f == doc || f == context->GetRootElement())) { // the first move: focus the first control
+                context->ProcessKeyDown(Rml::Input::KI_TAB, 0);
                 return 0;
             }
         }
@@ -254,8 +264,19 @@ extern "C" bool ui_init(const wchar_t* title, int w, int h) {
 
 extern "C" bool ui_load(const char* path) {
     doc = context->LoadDocument(path);
-    if (doc) doc->Show();
-    return doc != nullptr;
+    if (!doc) return false;
+    // The console layout (no title bar): SteamOS's Game Mode, on Linux; here
+    // only for a test, OTOGI_CONSOLE=1.
+    const char* c = getenv("OTOGI_CONSOLE");
+    doc->SetClass("console", c && *c == '1');
+    doc->Show();
+    return true;
+}
+
+// A pad is plugged in: the page shows its buttons.
+extern "C" bool win_pad() {
+    XINPUT_STATE s;
+    return XInputGetState(0, &s) == ERROR_SUCCESS;
 }
 
 // ── Controller: d-pad/stick move focus, A clicks, B is "back", LB/RB switch pages

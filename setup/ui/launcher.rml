@@ -5,7 +5,6 @@
 </head>
 <body>
 	<div id="titlebar">
-		<span class="mark">御伽</span>
 		<span class="name">OTOGI XUNCHAIN</span>
 		<span class="ver" id="title-ver"></span>
 		<div class="grow"></div>
@@ -15,18 +14,20 @@
 	</div>
 
 	<div id="main">
+		<!-- The pause menu's list (src/ui/settings.rml): A opens a page, B comes back here. -->
 		<div id="sidebar">
-			<div class="navitem on" id="nav-play" onclick="page" value="play"><span class="icon">&#xE768;</span><span class="label">Play</span></div>
-			<div class="navitem" id="nav-install" onclick="page" value="install"><span class="icon">&#xE896;</span><span class="label">Install</span></div>
-			<div class="navitem" id="nav-settings" onclick="page" value="settings"><span class="icon">&#xE713;</span><span class="label">Settings</span></div>
-			<div class="navitem" id="nav-saves" onclick="page" value="saves"><span class="icon">&#xE74E;</span><span class="label">Saves</span></div>
-			<div class="navitem" id="nav-news" onclick="page" value="news"><span class="icon">&#xE789;</span><span class="label">What's new</span><span class="badge" id="news-badge">NEW</span></div>
-			<div class="navitem" id="nav-help" onclick="page" value="help"><span class="icon">&#xE897;</span><span class="label">Help &amp; logs</span></div>
+			<div id="head"><span class="mark">御伽</span><span class="title">Otogi</span></div>
+			<div class="item on" id="nav-play" onclick="page" value="play"><span class="icon">&#xE768;</span>Play</div>
+			<div class="item" id="nav-install" onclick="page" value="install"><span class="icon">&#xE896;</span>Install</div>
+			<div class="item" id="nav-settings" onclick="page" value="settings"><span class="icon">&#xE713;</span>Settings</div>
+			<div class="item" id="nav-saves" onclick="page" value="saves"><span class="icon">&#xE74E;</span>Saves</div>
+			<div class="item" id="nav-news" onclick="page" value="news"><span class="icon">&#xE789;</span>What's new<span class="badge" id="news-badge">NEW</span></div>
+			<div class="item" id="nav-help" onclick="page" value="help"><span class="icon">&#xE897;</span>Help &amp; logs</div>
 			<div class="grow"></div>
+			<div class="item quit" id="nav-quit" onclick="quit-ask"><span class="icon">&#xE7E8;</span>Quit</div>
 			<div class="foot">
 				<p id="foot-ver"></p>
 				<p id="foot-gpu"></p>
-				<p>Controller: LB / RB switch pages</p>
 			</div>
 		</div>
 
@@ -147,6 +148,13 @@
 						<div class="btn" onclick="open-settings">Open file</div>
 					</div>
 					<div class="gap"></div>
+					<!-- The pause menu's tabs: LB / RB, or a click; not focusable, so up and down stay on the rows. -->
+					<div id="tabs">
+						<div class="tab" id="tab-display" onclick="tab" value="display">Display</div>
+						<div class="tab" id="tab-graphics" onclick="tab" value="graphics">Graphics</div>
+						<div class="tab" id="tab-controls" onclick="tab" value="controls">Controls</div>
+						<div class="tab" id="tab-other" onclick="tab" value="other">Other</div>
+					</div>
 					<div id="settings-list"></div>
 				</div>
 			</div>
@@ -224,6 +232,15 @@
 			</div>
 		</div>
 		<div id="toast"></div>
+		<!-- Quit: the pause menu's question, over everything; "No" has the focus. -->
+		<div id="confirm" class="hidden">
+			<div class="box">
+				<div id="ask"></div>
+				<div class="item" id="b-no" onclick="back">No, stay</div>
+				<div class="item quit" id="b-yes" onclick="quit">Yes, quit</div>
+			</div>
+		</div>
 	</div>
+	<div id="hints" class="hidden"></div>
 </body>
 </rml>

@@ -44,6 +44,9 @@ extern fn ui_attr(id: [*:0]const u8, name: [*:0]const u8, value: ?[*:0]const u8)
 extern fn ui_class(id: [*:0]const u8, class: [*:0]const u8, on: bool) void;
 extern fn ui_value(id: [*:0]const u8, value: [*:0]const u8) void;
 extern fn ui_clipboard(text: [*:0]const u8) void;
+extern fn ui_focus_in(id: [*:0]const u8, force: bool) void;
+extern fn ui_focus_within(id: [*:0]const u8) bool;
+extern fn win_pad() bool;
 extern fn win_pick_iso(buf: [*]u8, len: c_int) bool;
 extern fn win_pick_folder(buf: [*]u8, len: c_int) bool;
 extern fn win_open(path: [*:0]const u8) void;
@@ -215,7 +218,7 @@ const icon_map = .{
     .{ "&#xE768;", "&#x25B6;" }, .{ "&#xE896;", "&#x2193;" }, .{ "&#xE713;", "&#x2699;" }, // play, install, settings
     .{ "&#xE74E;", "&#x25A3;" }, .{ "&#xE789;", "&#x2605;" }, .{ "&#xE897;", "?" }, // saves, what's new, help
     .{ "&#xEBE8;", "&#x2691;" }, .{ "&#xE8BD;", "&#x2709;" }, .{ "&#xE7FC;", "&#x25C6;" }, // bug, question, game save
-    .{ "&#xE707;", "&#x25C7;" }, .{ "&#xE70E;", "&#x25B4;" }, // stage data, version menu
+    .{ "&#xE707;", "&#x25C7;" }, .{ "&#xE70E;", "&#x25B4;" }, .{ "&#xE7E8;", "&#x2715;" }, // stage data, version menu, quit
 };
 const icon_charset = "2500 25a1 2715 25b6 2193 2699 25a3 2605 2691 2709 25c6 25c7 25b4";
 
@@ -366,6 +369,7 @@ pub fn main(init: std.process.Init) !void {
         }
         for (cmds[0..cmds_len]) |*c| u.handle(c.cmd[0..c.cmd_len], c.val[0..c.val_len]);
         cmds_len = 0;
+        if (u.quit) break;
         if (news.update.load(.acquire) == .ready) return u.relaunch();
         u.tailLog();
         u.draw();
@@ -373,6 +377,7 @@ pub fn main(init: std.process.Init) !void {
 }
 
 const Page = enum { play, install, settings, saves, news, help };
+const cycle = logic.cycle;
 
 const Ui = struct {
     io: Io,
@@ -399,6 +404,16 @@ const Ui = struct {
     picked: []const u8 = build_info.version,
     ver_open: bool = false,
     ver_shown: ?[*]const u8 = null,
+    /// The Settings page's tab (the pause menu's, logic.tabOf).
+    tab: logic.Tab = .display,
+    /// The quit question is open; Yes was picked.
+    confirm: bool = false,
+    quit: bool = false,
+    /// A pad was seen: the first one focuses the page, as there is no pointer.
+    pad_seen: bool = false,
+    /// Where the focus goes after the next draw (a page it shows may just have
+    /// appeared): ui_focus_in's element and force.
+    focus: ?struct { id: [24:0]u8, force: bool } = null,
     /// settings.ini as last read, and what the page shows of it.
     ini: []u8 = &.{},
     ini_arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator),
@@ -464,6 +479,11 @@ const Ui = struct {
         };
     }
 
+    fn focusLater(u: *Ui, comptime f: []const u8, args: anytype, force: bool) void {
+        u.focus = .{ .id = @splat(0), .force = force };
+        _ = std.fmt.bufPrint(&u.focus.?.id, f, args) catch {};
+    }
+
     fn say(u: *Ui, msg: [:0]const u8) void {
         u.toast = msg;
         u.toast_at = GetTickCount64();
@@ -484,18 +504,47 @@ const Ui = struct {
         const busy = running.load(.acquire);
         const eql = std.mem.eql;
         var step_buf: [16]u8 = undefined;
+        const forward = !eql(u8, val, "-1");
         if (eql(u8, cmd, "page")) {
             u.page = std.meta.stringToEnum(Page, val) orelse return;
             if (u.page == .settings or u.page == .saves or u.page == .help) u.refresh();
+            u.focusLater("page-{t}", .{u.page}, false); // A on the list: into the page; a click leaves the focus
         } else if (eql(u8, cmd, "page-step")) {
-            const i: i32 = @intFromEnum(u.page);
-            const d: i32 = if (eql(u8, val, "-1")) -1 else 1;
-            u.page = @enumFromInt(@mod(i + d, @as(i32, std.meta.tags(Page).len)));
+            // LB / RB: in Settings, its tabs, as in the pause menu; else the pages.
+            if (u.page == .settings and ui_focus_within("page-settings")) {
+                u.tab = cycle(logic.Tab, u.tab, forward);
+                u.loadSettings();
+                return u.focusLater("settings-list", .{}, true);
+            }
+            const in_list = ui_focus_within("sidebar");
+            u.page = cycle(Page, u.page, forward);
+            if (in_list) u.focusLater("nav-{t}", .{u.page}, true) else u.focusLater("page-{t}", .{u.page}, true);
+        } else if (eql(u8, cmd, "tab")) {
+            u.tab = std.meta.stringToEnum(logic.Tab, val) orelse return;
+            u.loadSettings();
         } else if (eql(u8, cmd, "back")) {
+            // B / Esc: up one level, as in the pause menu. From the list: the quit question.
+            if (u.confirm) {
+                u.confirm = false;
+                ui_class("confirm", "hidden", true);
+                return u.focusLater("nav-quit", .{}, true);
+            }
             if (u.ver_open) return u.handle("ver-menu", "");
-            u.page = .play;
+            if (ui_focus_within("content")) return u.focusLater("nav-{t}", .{u.page}, true);
+            u.handle("quit-ask", "");
+        } else if (eql(u8, cmd, "quit-ask")) {
+            u.confirm = true;
+            ui_class("confirm", "hidden", false);
+            set("ask", "Quit the launcher?{s}", .{if (busy) "<span class=\"small bad\">The game is still building: quitting stops the build. Try again later picks up where it stopped.</span>" else ""});
+            u.focusLater("b-no", .{}, true);
+        } else if (eql(u8, cmd, "quit")) {
+            if (busy) stopBuild();
+            u.quit = true;
         } else if (eql(u8, cmd, "play-main")) {
-            if (u.built and !busy) u.play() else u.page = .install;
+            if (u.built and !busy) u.play() else {
+                u.page = .install;
+                u.focusLater("page-install", .{}, false);
+            }
         } else if (eql(u8, cmd, "iso") and !busy) {
             _ = std.fmt.bufPrintSentinel(&iso_buf, "{s}", .{val}, 0) catch return;
             u.checkIso();
@@ -608,6 +657,26 @@ const Ui = struct {
         u.drawInstall(busy, &b);
         u.drawNews();
         u.drawVersions(update);
+        u.drawHints();
+        if (u.focus) |*f| ui_focus_in(&f.id, f.force);
+        u.focus = null;
+    }
+
+    /// The pause menu's button hints along the bottom, while a pad is in. The
+    /// first pad focuses the page: there is no pointer to start from.
+    fn drawHints(u: *Ui) void {
+        const pad = win_pad();
+        ui_class("hints", "hidden", !pad);
+        if (!pad) return;
+        if (!u.pad_seen and !ui_focus_within("main")) u.focusLater("page-{t}", .{u.page}, true);
+        u.pad_seen = true;
+        const k = "<span class=\"hint\"><span class=\"key\">";
+        const in_page = ui_focus_within("content");
+        set("hints", k ++ "A</span>{s}</span>" ++ k ++ "B</span>{s}</span>{s}", .{
+            if (u.confirm or in_page) "Select" else "Open",
+            if (u.confirm or in_page) "Back" else "Quit",
+            if (u.confirm) "" else if (in_page and u.page == .settings) k ++ "LB</span><span class=\"key\">RB</span>Tabs</span>" else k ++ "LB</span><span class=\"key\">RB</span>Pages</span>",
+        });
     }
 
     fn drawInstall(u: *Ui, busy: bool, b: []u8) void {
@@ -778,13 +847,16 @@ const Ui = struct {
             return;
         };
         const es = u.entries();
-        // The form's shape (keys and choices) is set once; values go on by id,
-        // so a click keeps the controller's focus where it is.
+        // The tab's rows. The form's shape (keys and choices) is set once; values
+        // go on by id, so a click keeps the controller's focus where it is.
+        var rows: std.ArrayList(logic.Entry) = .empty;
+        for (es) |e| if (logic.tabOf(e.key) == u.tab) rows.append(a, e) catch return;
+        inline for (comptime std.meta.fieldNames(logic.Tab)) |t| ui_class("tab-" ++ t, "on", u.tab == @field(logic.Tab, t));
         var out: std.Io.Writer.Allocating = .init(a);
-        logic.formRml(&out.writer, es, modes[0..modes_len], false) catch return;
+        logic.formRml(&out.writer, rows.items, modes[0..modes_len], false) catch return;
         out.writer.writeByte(0) catch return;
         ui_set("settings-list", @ptrCast(out.written().ptr));
-        logic.formValues(es, modes[0..modes_len], u.res_custom);
+        logic.formValues(rows.items, modes[0..modes_len], u.res_custom);
 
         var v: [600]u8 = undefined;
         var sum: std.Io.Writer = .fixed(&v);

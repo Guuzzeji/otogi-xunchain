@@ -24,6 +24,15 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ### Changed
 - Opening the launcher while it is already open brings the open one forward instead of starting a second.
+- The launcher and the pause menu have a new look taken from the game: gold on black ink, with a crimson PLAY,
+  in place of the Xbox green. Pages, menus and buttons now fade and slide in.
+- The launcher works like the pause menu and suits a controller or a Steam Deck better: its pages are big rows down
+  the left, A opens one and B comes back, and LB/RB switch pages (in Settings, its tabs). Button hints run along the
+  bottom while a controller is connected, and a controller focuses PLAY right away. Settings are split into the
+  pause menu's Display, Graphics, Controls and Other tabs.
+- A new Quit button at the bottom of the launcher's list asks first, and warns if the game is still building.
+- In SteamOS Game Mode the launcher fills the screen without a title bar, scales to the screen, and A on a text
+  field opens Steam's on-screen keyboard.
 
 ### Fixed
 - Linux: the launcher no longer crashes at "Download Zig and libraries" when started from the Steam Deck's
