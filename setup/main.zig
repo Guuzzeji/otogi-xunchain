@@ -210,6 +210,7 @@ const embedded = .{
     .{ "art/title.png", @embedFile("assets/art/title.png") },
     .{ "art/raikoh.png", @embedFile("assets/art/raikoh.png") },
     .{ "art/brush.png", @embedFile("assets/art/brush.png") },
+    .{ "art/pad.png", @embedFile("assets/art/pad.png") }, // Kenney's Input Prompts (CC0), the Controller tab
     .{ "ShipporiMinchoB1-Bold.ttf", @embedFile("assets/ShipporiMinchoB1-Bold.ttf") },
 };
 
@@ -658,10 +659,10 @@ const Ui = struct {
             u.setSetting(kv[0], kv[1]);
             if (other) |o| u.setSetting(o[0], o[1]); // the control that had it takes the old one
         } else if (std.mem.startsWith(u8, cmd, "bind:")) {
-            logic.capture(cmd[5..]);
+            logic.capture(logic.bindKey(u.entries(), cmd[5..]));
             u.loadSettings();
         } else if (eql(u8, cmd, "reset-controls")) {
-            u.resetControls();
+            u.resetControls(std.meta.stringToEnum(logic.Tab, val) orelse return);
         } else if (eql(u8, cmd, "key-sc") or eql(u8, cmd, "key-vk") or eql(u8, cmd, "pad-slot")) {
             // From window.cpp / window_sdl.cpp: a key (SDL scancode, Windows key code)
             // or a pad slot (logic.pad_slots) newly pressed, whatever the page.
@@ -1026,15 +1027,15 @@ const Ui = struct {
         u.say("Saved. Takes effect the next time the game starts.");
     }
 
-    fn resetControls(u: *Ui) void {
+    fn resetControls(u: *Ui, tab: logic.Tab) void {
         if (u.ini.len == 0) return u.say("Install the game first: settings.ini comes with it.");
-        const new = logic.withControlDefaults(u.gpa, u.ini) catch return;
+        const new = logic.withControlDefaults(u.gpa, u.ini, tab) catch return;
         defer u.gpa.free(new);
         var p: [1100]u8 = undefined;
         const path = std.fmt.bufPrint(&p, os("{s}\\settings.ini"), .{std.mem.sliceTo(&out_buf, 0)}) catch return;
         Io.Dir.cwd().writeFile(u.io, .{ .sub_path = path, .data = new }) catch return u.say("Could not write settings.ini.");
         u.loadSettings();
-        u.say("Controls are back to their defaults.");
+        u.say(if (tab == .controller) "Controller buttons are back to their defaults." else "Keys and mouse buttons are back to their defaults.");
     }
 
     // ── Saves: the game's memory unit, %LOCALAPPDATA%\Otogi (src/main.zig) ──

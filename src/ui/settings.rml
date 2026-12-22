@@ -64,7 +64,9 @@
 				<div id="tabs">
 					<div class="tab" id="tab-display" onclick="tab" value="display">Display</div>
 					<div class="tab" id="tab-graphics" onclick="tab" value="graphics">Graphics</div>
-					<div class="tab" id="tab-controls" onclick="tab" value="controls">Controls</div>
+					<div class="tab" id="tab-camera" onclick="tab" value="camera">Camera</div>
+					<div class="tab" id="tab-keyboard" onclick="tab" value="keyboard">Keyboard</div>
+					<div class="tab" id="tab-controller" onclick="tab" value="controller">Controller</div>
 					<div class="tab" id="tab-other" onclick="tab" value="other">Other</div>
 				</div>
 				<div id="list"></div>

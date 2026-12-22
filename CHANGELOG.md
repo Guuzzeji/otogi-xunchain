@@ -8,11 +8,19 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 ## [Unreleased]
 
 ### Added
-- Rebind the controls (Discussion #40). On the Controls tab, in the launcher's Settings and in the pause menu (F10),
-  every keyboard key, every controller button and each mouse button can be set to any Xbox control: choose a row and
-  press the new key or button (Esc cancels). A key or button another control already has swaps with it. "Reset controls
-  to default" puts everything back. Nobody's controls change unless they rebind them. Esc, F1, F10 and Alt cannot be
-  bound, and the pause menu always uses the controller's own buttons, so a bad binding cannot lock you out.
+- Rebind the controls (Discussion #40), in the launcher's Settings and in the pause menu (F10). Every keyboard key,
+  every controller button and each mouse button can be set to any Xbox control: choose one and press the new key or
+  button (Esc cancels). A key or button another control already has swaps with it.
+  - The **Keyboard** tab shows a keyboard with what each key does written on it, and the controls below it.
+  - The **Controller** tab shows a controller with what each button does beside it.
+  - The key or button of the control you select lights up on the picture.
+  - Each tab has its own Reset. Nobody's controls change unless they rebind them.
+  - Esc, F1, F10 and Alt cannot be bound, and the pause menu always uses the controller's own buttons, so a bad
+    binding cannot lock you out.
+
+### Changed
+- Settings has six tabs: Display, Graphics, Camera (the old Controls tab: camera and mouse pointer), Keyboard,
+  Controller and Other.
 
 ## [0.14.0] - 2026-12-22
 

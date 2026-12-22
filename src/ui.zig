@@ -25,8 +25,9 @@ pub extern fn ui_set(id: [*:0]const u8, rml: [*:0]const u8) void;
 pub extern fn ui_class(id: [*:0]const u8, class: [*:0]const u8, on: bool) void;
 pub extern fn ui_value(id: [*:0]const u8, value: [*:0]const u8) void;
 
-// The launcher's theme and heading font (build.zig), and the two documents.
+// The launcher's theme, heading font and controller picture (build.zig), and the two documents.
 const embedded = .{
+    .{ "art/pad.png", @embedFile("pad.png") },
     .{ "theme.rcss", @embedFile("theme.rcss") },
     .{ "ShipporiMinchoB1-Bold.ttf", @embedFile("ShipporiMinchoB1-Bold.ttf") },
     .{ "settings.rml", @embedFile("ui/settings.rml") },
@@ -40,6 +41,17 @@ export fn ui_file(path: [*:0]const u8, len: *usize) ?[*]const u8 {
         return e[1].ptr;
     };
     return null;
+}
+
+/// ui.cpp: an embedded PNG as premultiplied RGBA, freed with free() (RmlUi's
+/// GL3 renderer reads only TGA).
+export fn ui_png(path: [*:0]const u8, w: *c_int, h: *c_int) ?[*]u8 {
+    var len: usize = 0;
+    const data = ui_file(path, &len) orelse return null;
+    const img = @import("png").decode(std.heap.c_allocator, data[0..len]) catch return null;
+    w.* = @intCast(img.w);
+    h.* = @intCast(img.h);
+    return img.px.ptr;
 }
 
 var state: enum { off, on, failed } = .off;

@@ -3,6 +3,9 @@ Third-party software in otogi-xunchain.exe (the launcher) and otogi.exe (the gam
 
 Shippori Mincho B1 (font): SIL Open Font License 1.1, see OFL-ShipporiMinchoB1.txt.
 
+The controller picture (art/pad.png): from Kenney's Input Prompts (www.kenney.nl),
+Creative Commons Zero (CC0), with View, Menu, the bumpers and the triggers drawn in.
+
 
 RmlUi 6.3 (https://github.com/mikke89/RmlUi)
 -------------------------------------------

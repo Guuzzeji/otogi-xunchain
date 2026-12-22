@@ -107,13 +107,13 @@ On a controller, buttons work by position as on the Xbox (the bottom face button
 | Debug menu | | F1 | |
 | Window / fullscreen | | Alt+Enter | |
 
-Every key, controller button and mouse button can be rebound: open the **Controls** tab (in the launcher's Settings, or in game from the pause menu), choose a row and press the new key or button (Esc cancels). A key or button another control has swaps with it, and **Reset controls to default** puts the table above back. The choices are the `key_*`, `pad_*` and `mouse_*` lines of `settings.ini`. Esc, F1, F10 and Alt cannot be bound, and the pause menu always uses the controller's own buttons.
+Every key, controller button and mouse button can be rebound, in the launcher's Settings or in game from the pause menu. The **Keyboard** tab shows a keyboard with each key's job written on it and the controls listed below; the **Controller** tab shows a controller with each button's job beside it. The key or button of the control you select lights up on the picture. Choose a control and press the new key or button (Esc cancels); mouse buttons are under the keyboard. A key or button another control has swaps with it, and each tab's **Reset** puts its part of the table above back. The camera settings are on the **Camera** tab. The choices are the `key_*`, `pad_*` and `mouse_*` lines of `settings.ini`. Esc, F1, F10 and Alt cannot be bound, and the pause menu always uses the controller's own buttons.
 
 In the pause menu: the d-pad or arrow keys move, A or Enter selects, B or Esc goes back, LB/RB or Q/E switch tabs. While no menu is open the game holds the mouse pointer for the camera; F10 lets it go.
 
 ## Settings
 
-<p align="center"><img src="docs/img/pause-menu.jpg" alt="The pause menu over a stage: Resume, Settings, Quit to launcher and Quit to desktop down the left, the game dimmed on the right" width="49%"> <img src="docs/img/pause-settings.jpg" alt="The pause menu's Settings: Display, Graphics, Controls and Other tabs, with window mode, fullscreen resolution and internal resolution" width="49%"></p>
+<p align="center"><img src="docs/img/pause-menu.jpg" alt="The pause menu over a stage: Resume, Settings, Quit to launcher and Quit to desktop down the left, the game dimmed on the right" width="49%"> <img src="docs/img/pause-settings.jpg" alt="The pause menu's Settings: Display, Graphics, Camera, Keyboard, Controller and Other tabs, with window mode, fullscreen resolution and internal resolution" width="49%"></p>
 
 Change them in the launcher's **Settings** page or in game from the pause menu; both edit `settings.ini` beside the game, which has a comment on every line. Most apply at once in game; the rest say "applies after restart". The main ones:
 
@@ -191,7 +191,7 @@ If you enjoy playing Otogi on PC, please support xboxrecomp: star the repo, repo
 
 ## License
 
-The project's own code and docs are under the [MIT License](LICENSE). The vendored toolkit (`xboxrecomp/`), RmlUi, FreeType and the Shippori Mincho font (`setup/assets/`, SIL OFL 1.1) keep their own licenses; the notices for the launcher and the game (both use RmlUi, FreeType and the font) are in `setup/assets/THIRD-PARTY-NOTICES.txt`. Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved. The screenshots in `docs/img/` show FromSoftware's game.
+The project's own code and docs are under the [MIT License](LICENSE). The vendored toolkit (`xboxrecomp/`), RmlUi, FreeType and the Shippori Mincho font (`setup/assets/`, SIL OFL 1.1) keep their own licenses; the controller picture (`setup/assets/art/pad.png`) is from Kenney's Input Prompts (CC0); the notices for the launcher and the game (both use RmlUi, FreeType and the font) are in `setup/assets/THIRD-PARTY-NOTICES.txt`. Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved. The screenshots in `docs/img/` show FromSoftware's game.
 
 ---
 

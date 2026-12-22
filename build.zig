@@ -44,6 +44,7 @@ pub fn build(b: *std.Build) void {
     addGenerated(b, mod);
     // settings.ini as a form, shared with the launcher (the F10 settings page).
     mod.addImport("logic", b.createModule(.{ .root_source_file = b.path("setup/logic.zig"), .target = target, .optimize = optimize }));
+    mod.addImport("png", b.createModule(.{ .root_source_file = b.path("setup/png.zig"), .target = target, .optimize = optimize }));
 
     const gl = b.addTranslateC(.{ .root_source_file = b.path("src/gl.h"), .target = target, .optimize = optimize });
     const sdl = b.addTranslateC(.{ .root_source_file = b.path("src/sdl.h"), .target = target, .optimize = optimize });
@@ -86,6 +87,7 @@ pub fn build(b: *std.Build) void {
     mod.link_libcpp = true;
     mod.addAnonymousImport("theme.rcss", .{ .root_source_file = b.path("setup/ui/theme.rcss") });
     mod.addAnonymousImport("ShipporiMinchoB1-Bold.ttf", .{ .root_source_file = b.path("setup/assets/ShipporiMinchoB1-Bold.ttf") });
+    mod.addAnonymousImport("pad.png", .{ .root_source_file = b.path("setup/assets/art/pad.png") });
 
     const exe = b.addExecutable(.{ .name = "otogi", .root_module = mod });
     b.installArtifact(exe);

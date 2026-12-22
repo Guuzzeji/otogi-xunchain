@@ -118,15 +118,16 @@ fn putEnv(key: []const u8, value: []const u8) void {
     host.setEnv(n, std.fmt.bufPrintSentinel(&val, "{s}", .{value}, 0) catch return); // an empty value removes it: the default
 }
 
-/// Controls back to their defaults: the file written once, then the game told.
-fn resetControls() void {
+/// One tab's bindings (keyboard and mouse, or controller) back to their
+/// defaults: the file written once, then the game told.
+fn resetControls(which: logic.Tab) void {
     load();
     if (ini.len == 0) return;
-    const new = logic.withControlDefaults(std.heap.page_allocator, ini) catch return;
+    const new = logic.withControlDefaults(std.heap.page_allocator, ini, which) catch return;
     defer std.heap.page_allocator.free(new);
     _ = write(new);
-    std.debug.print("[SETTINGS] controls reset to default\n", .{});
-    for (logic.known) |k| if (k.def.len != 0) putEnv(k.key, k.def);
+    std.debug.print("[SETTINGS] {s} controls reset to default\n", .{@tagName(which)});
+    for (logic.known) |k| if (k.def.len != 0 and k.tab == which) putEnv(k.key, k.def);
     input.rebind();
     load();
 }
@@ -165,10 +166,10 @@ pub fn command(cmd: []const u8, val: []const u8) bool {
         if (eql(u8, cmd, "set:resolution")) custom = false;
         setBinding(kv[0], kv[1]);
     } else if (std.mem.startsWith(u8, cmd, "bind:")) {
-        logic.capture(cmd[5..]);
+        logic.capture(logic.bindKey(entries, cmd[5..]));
         load();
     } else if (eql(u8, cmd, "reset-controls")) {
-        resetControls();
+        resetControls(std.meta.stringToEnum(logic.Tab, val) orelse return true);
     } else if (eql(u8, cmd, "res-custom")) {
         custom = true;
         load();
