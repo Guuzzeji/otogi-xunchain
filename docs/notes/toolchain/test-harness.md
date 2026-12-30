@@ -57,7 +57,8 @@ An agent plays one game at a time through `start`, `step`, `run_until`, `state`,
 keeps every step: `replay(tick)` starts over and plays them again, `save_scenario` writes them as a pytest file.
 - Python packages `mcp` (2.4.1) and `pytest` go in `.venv`; the rest is the standard library. `.mcp.json` runs
   `.venv/Scripts/python.exe`, or `OTOGI_PYTHON` where that is not the path (Linux).
-- Each server plays in `logs/e2e/mcp-<its process id>`: `otogi.log`, pictures, `audio.wav`. Nothing deletes old ones.
+- Each server plays in `logs/e2e/mcp-<its process id>`: `otogi.log`, pictures, `audio.wav`. `tests/e2e/clean.py --delete` removes runs over a
+  day old, unlinking their `game` first; `Partition*.img` in them are sparse, 5 GB in name only.
 - The game's output goes to its log only: on the server's stdout it would break the protocol.
 - `build` picks another build, to compare a fix with the version before it.
 

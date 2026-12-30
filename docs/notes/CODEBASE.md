@@ -25,7 +25,7 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
 - `tests/e2e/`: Python scripts that play the game through the harness (local only: they need the disc's files).
   `run.py` builds and runs the scenarios on Windows and in WSL; `mcp_server.py` lets an agent play (`.mcp.json`).
 - `.github/`: CI and the nightly pre-release (`ci.yml`), the PR check (`pr.yml`), the release (`release.yml`), `check-baseline.sh`.
-- `.claude/skills/`: `game-testing`, `notes`, `readme`, `ux-review`, `vm-testing`. `.claude/agents/`: `game-tester`.
+- `.claude/skills/`: `clean-up`, `game-testing`, `notes`, `readme`, `ux-review`, `vm-testing`. `.claude/agents/`: `game-tester`.
 
 ## The game (`src/`)
 - `main.zig`: boot. Reads `settings.ini` into `RECOMP_*` env vars (`loadSettings`), maps the XBE, starts the
