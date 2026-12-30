@@ -62,7 +62,7 @@ The launcher also has:
 - **Install > Manage the install...:** open the folder, build again, or uninstall (your saves and settings stay).
 - **Help & logs:** the game's and the build's logs, and buttons to report a bug or ask a question.
 
-With a controller: the d-pad moves, A opens or selects, B goes back, LB and RB switch tabs and pages.
+With a controller: the d-pad moves, A opens or selects, B goes back, LB and RB switch tabs and pages, and the right stick scrolls the page or the log you are on.
 
 ### Linux and Steam Deck
 

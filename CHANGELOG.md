@@ -8,6 +8,10 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 ## [Unreleased]
 
 ### Fixed
+- Launcher, with a controller: the logs (Install > Log, Help & logs) and pages longer than the screen could not be
+  scrolled, so on a Steam Deck most of a log was out of reach. The right stick now scrolls: the page while you are on
+  a button, the log once you move onto it with the d-pad (it gets a gold outline). The button hints show **RS Scroll**
+  whenever there is something to scroll.
 - The launcher no longer starts the game again by itself after you quit from the pause menu with a controller
   (seen on Steam Deck). The button press that confirmed the quit could reach the launcher and press Play; a button
   that is already down when the launcher comes back, or when it starts, now does nothing until it is let go.

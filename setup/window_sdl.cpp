@@ -194,6 +194,7 @@ static void pad() {
     if (down & dirs) next_repeat = now + 400;
     else if ((b & dirs) && now >= next_repeat) down |= b & dirs, next_repeat = now + 120;
     held = b;
+    padScroll(context, SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHTY) / 32768.f); // the right stick scrolls the log or page around the focus
     if (!down) return;
     Rml::Element* f = context->GetFocusElement();
     if ((down & dirs) && (!f || f == doc || f == context->GetRootElement())) {
