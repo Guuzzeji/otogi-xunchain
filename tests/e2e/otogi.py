@@ -164,18 +164,28 @@ EYE = (0x1386AB4, 12)  # the camera's position
 # 0x1485000, whose pages hold the save file's time, from the PC's clock.
 STATE = ((0x1B0000, 0x123B000), (0x13ED000, 0x98000), (0x1486000, 0x4A000))
 
+# Every level by the name the game's stage menu gives it (menu/message/us/name/stage.msg),
+# in story order -> its id: the number in map/mNNN, and what STAGE holds.
+LEVELS = {name: i for i, name in enumerate((
+    "Bamboo Thicket", "Forbidden Mansion", "Mountain Gates", "Ancient Capital", "Palace of Gold",
+    "A Clouded Moon", "Restless Sea", "Tower of Water", "Floating Tomb", "The Green Cave",
+    "Spirit Wood", "Untamed Winds", "Valley of Flames", "Scarlet Path", "Sea of Fire",
+    "A Chilled Moon", "Eternal Night", "Darkfire Cave", "Golem's Ravine", "Inner Sanctum",
+    "Red Sea", "Lair of Fire", "Canyon of Death", "Forest of Wind", "Spirit Tower"))}
+LEVELS |= {"Valley of Prayer": 185, "Sealed Palace": 25, "Ethereal Palace": 26, "In the Heavens": 27}
 
-def enter_stage(g, stage, seed=1):
-    """From boot through New Game (always m000) and the hub into `stage`; returns
+
+def enter_level(g, level, seed=1):
+    """From boot through New Game (always Bamboo Thicket) and the hub into `level`; returns
     on its first live tick, the same one in every run, with rand() seeded there."""
     g.step(400)
     g.step(4, "start")
-    _press_a_until_live(g, "m000")
-    if stage != 0:
+    _press_a_until_live(g, "Bamboo Thicket")
+    if level != "Bamboo Thicket":
         g.step(60)
-        g.write(STAGE, struct.pack("<I", stage))
+        g.write(STAGE, struct.pack("<I", LEVELS[level]))
         g.write(EXIT, struct.pack("<Iff", 1, 0, 0))  # and its fade timer, as cheats.warp
-        _press_a_until_live(g, f"m{stage:03}")
+        _press_a_until_live(g, level)
     g.seed(seed)
 
 
