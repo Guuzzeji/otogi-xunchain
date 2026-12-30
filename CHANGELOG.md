@@ -8,6 +8,12 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 ## [Unreleased]
 
 ### Added
+- Install, build, start and update Otogi XUnchain from **RecompLauncher** and **Quiver**: pick your disc in the launcher
+  and press Play. The main settings are on the game's page there. Saves are then kept in the launcher's own folder for
+  the game (`recompdata/saves`); if you already played it through one of them, your saves are still in
+  `%LOCALAPPDATA%\Otogi` (Linux: `~/.local/share/Otogi`): copy what is in there into the new folder.
+- Linux: the launcher is also an **AppImage**, one file to download and open. The `.tar.gz` stays.
+- Windows: the launcher also comes as a `.zip`, which is the file recomp launchers install.
 - Linux and Steam Deck: **Vulkan**. Settings > Graphics > Graphics backend > **Vulkan (Zink)** (`gfx = vulkan`) draws
   the game with Vulkan, through Mesa's Zink driver, in place of OpenGL ES. It applies at the next start. If the
   system has no Vulkan driver the game uses OpenGL ES and says so in `otogi.log`. It has run in WSL2 on a software

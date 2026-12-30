@@ -6,6 +6,8 @@
 
 **This repo and its download contain no game code.** You build the game from a dump of your own disc, and the launcher, `otogi-xunchain.exe`, does all of it for you. The only game content shipped is three menu images the launcher uses for its own look.
 
+<p align="center"><a href="https://recomplauncher.com/game/otogi-xunchain"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a></p>
+
 ## Features
 
 - Native Windows program, no emulator; a native Linux version too ([still being tested](#linux-and-steam-deck))
@@ -64,6 +66,16 @@ The launcher also has:
 
 With a controller: the d-pad moves, A opens or selects, B goes back, LB and RB switch tabs and pages, and the right stick scrolls the page or the log you are on.
 
+### With a recomp launcher
+
+Already use [RecompLauncher](https://recomplauncher.com) or [Quiver](https://quiverlauncher.com)? Both can install Otogi XUnchain, build it, start it and keep it up to date, from version 0.16.0 on:
+
+1. Search for **Otogi XUnchain** in the launcher and install it.
+2. Pick your `.iso`, or the folder with your disc's files, when it asks for your copy of the game. The build takes about 10 minutes.
+3. Press Play: the game starts directly. The main settings are on the game's page, and all of them are in the pause menu.
+
+Your saves are then kept inside the launcher's folder for the game, in `recompdata/saves`. To bring saves you already have, close the game and copy what is in `%LOCALAPPDATA%\Otogi` (on Linux `~/.local/share/Otogi`) into it.
+
 ### Linux and Steam Deck
 
 The same launcher and game, built for Linux and drawn with your system's OpenGL ES (Mesa). **Settings** > **Graphics** > **Graphics backend** > **Vulkan (Zink)** draws the game with Vulkan instead, through Mesa's Zink driver; if your system has no Vulkan driver the game says so in `otogi.log` and uses OpenGL ES.
@@ -81,9 +93,9 @@ You need, besides the disc, space and RAM above:
 
 Then:
 
-1. Download the launcher (the `.tar.gz` for Linux) from [Releases](https://github.com/Guuzzeji/otogi-xunchain/releases/latest) (on the Steam Deck, in Desktop Mode).
-2. Right-click it, **Extract** > **Extract here**, then double-click `otogi-xunchain-linux-x86_64` and choose **Launch** if asked. With your `.iso` in the same folder, it finds the disc on its own.
-3. As on Windows: **Install**, **Build the game**, then **PLAY**. The game is `otogi` in the install folder.
+1. Download the launcher (the `.AppImage`) from [Releases](https://github.com/Guuzzeji/otogi-xunchain/releases/latest) (on the Steam Deck, in Desktop Mode).
+2. Right-click it, **Properties** > **Permissions**, and allow it to run as a program. Then double-click it. If it does not open, get the `.tar.gz` instead: **Extract here**, then double-click `otogi-xunchain-linux-x86_64`. With your `.iso` in the same folder, it finds the disc on its own.
+3. As on Windows: **Install**, **Build the game**, then **PLAY**. Start the launcher from the install folder from then on; the game is `otogi` there.
 
 No file dialog (the desktop portal or `zenity`)? Choose **Type the paths instead** on Install. In WSL, start the launcher with `GALLIUM_DRIVER=d3d12` in front so Mesa uses your GPU.
 
