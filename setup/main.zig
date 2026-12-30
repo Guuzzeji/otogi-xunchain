@@ -10,6 +10,8 @@
 //! every later step runs too.
 //! The window is RmlUi (setup/window.cpp; setup/window_sdl.cpp on Linux):
 //! setup/ui/launcher.rml and theme.rcss, filled in by id from here.
+//! A recomp launcher (recomplauncher.json) drives it with no window: --prepare
+//! builds, --play starts the game (prepare, playNow).
 //! Paths are written with \ and become / on Linux (os()).
 const std = @import("std");
 const Io = std.Io;
@@ -307,10 +309,26 @@ pub fn main(init: std.process.Init) !void {
     // One launcher at a time (the game's Quit to launcher starts one), but an
     // update's --rebuild starts while the old one is still closing.
     const args = try init.minimal.args.toSlice(init.arena.allocator());
-    if (win_other_instance() and args.len == 1) return;
     ram_gb = (std.process.totalSystemMemory() catch 0) >> 30;
+    if (logic.cli(args)) |cmd| std.process.exit(switch (cmd) {
+        .play => |out| playNow(io, out),
+        .prepare => |p| prepare(io, gpa, p.game, p.out),
+        .usage => blk: {
+            tell(io, "Usage: --prepare [--game=<disc image or folder>] --out <folder>, or --play <folder>", .{});
+            break :blk 2;
+        },
+    });
+    if (win_other_instance() and args.len == 1) return;
+    if (std.c.getenv("RECOMPLAUNCHER") != null) no_update = "Your recomp launcher keeps Otogi XUnchain up to date.";
     var exe_dir: [1024]u8 = undefined;
-    const n = std.process.executableDirPath(io, &exe_dir) catch 0;
+    var n = std.process.executableDirPath(io, &exe_dir) catch 0;
+    // An AppImage opened by hand runs from a read-only mount: the folder that counts is the file's.
+    // (A program started from someone else's AppImage has its APPIMAGE too, but is not under its APPDIR.)
+    if (!windows) if (std.c.getenv("APPIMAGE")) |img| if (std.c.getenv("APPDIR")) |mnt| if (logic.under(exe_dir[0..n], std.mem.span(mnt))) {
+        const dir = std.fs.path.dirname(std.mem.span(img)) orelse "/";
+        n = (std.fmt.bufPrint(&exe_dir, "{s}", .{dir}) catch return error.NameTooLong).len;
+        no_update = "Updates are in the copy in the install folder: start Otogi from there.";
+    };
     // In the install folder (beside otogi.exe or game\), that is the folder;
     // anywhere else, a new Otogi folder beside the launcher.
     const here = for ([_][]const u8{ game_exe, os("game\\default.xbe"), os("build\\.stamps"), "settings.ini" }) |f| {
@@ -318,6 +336,8 @@ pub fn main(init: std.process.Init) !void {
         if (Io.Dir.cwd().access(io, std.fmt.bufPrint(&p, os("{s}\\{s}"), .{ exe_dir[0..n], f }) catch continue, .{})) |_| break true else |_| {}
     } else false;
     _ = std.fmt.bufPrintSentinel(&out_buf, "{s}{s}", .{ exe_dir[0..n], if (here) "" else os("\\Otogi") }, 0) catch {};
+    // Opened by a recomp launcher without its setup: the folder --prepare builds in.
+    if (std.c.getenv("RECOMPLAUNCHER_DATA")) |d| _ = std.fmt.bufPrintSentinel(&out_buf, os("{s}\\Otogi"), .{std.mem.span(d)}, 0) catch {};
     remembered = std.fmt.bufPrint(&remembered_buf, os("{s}\\otogi-setup-iso.txt"), .{exe_dir[0..n]}) catch remembered;
     deleteOldSelf(io);
 
@@ -494,14 +514,9 @@ const Ui = struct {
     }
 
     fn start(u: *Ui) void {
-        cancel.store(false, .release);
-        step_left = step_secs;
-        step_left[6] *= slowFactor("build");
+        armBuild();
         u.log.clearRetainingCapacity();
         u.log_off = 0;
-        result = .none;
-        started_ms = GetTickCount64();
-        running.store(true, .release);
         u.thread = std.Thread.spawn(.{}, worker, .{ u.io, u.gpa }) catch blk: {
             running.store(false, .release);
             break :blk null;
@@ -1172,7 +1187,7 @@ const Ui = struct {
             set("tile-news-text", "Update from here: no need to download anything yourself.", .{});
         } else {
             set("tile-news-title", "v{s}", .{build_info.version});
-            set("tile-news-text", "You have the latest version.", .{});
+            set("tile-news-text", "{s}", .{no_update orelse "You have the latest version."});
         }
     }
 
@@ -1275,8 +1290,9 @@ fn listModes() void {
 const title_id = "46530002";
 
 /// Where the game keeps its memory unit (src/main.zig): %LOCALAPPDATA%\Otogi,
-/// on Linux $XDG_DATA_HOME/Otogi (~/.local/share/Otogi).
+/// on Linux $XDG_DATA_HOME/Otogi (~/.local/share/Otogi); a recomp launcher's folder first.
 fn saveDir(buf: []u8) []const u8 {
+    if (std.c.getenv("RECOMPLAUNCHER_DATA")) |d| return std.fmt.bufPrint(buf, os("{s}\\saves"), .{std.mem.span(d)}) catch ".";
     if (windows) return std.fmt.bufPrint(buf, "{s}\\Otogi", .{std.mem.span(std.c.getenv("LOCALAPPDATA") orelse ".")}) catch ".";
     if (std.c.getenv("XDG_DATA_HOME")) |x| return std.fmt.bufPrint(buf, "{s}/Otogi", .{std.mem.span(x)}) catch ".";
     return std.fmt.bufPrint(buf, "{s}/.local/share/Otogi", .{std.mem.span(std.c.getenv("HOME") orelse ".")}) catch ".";
@@ -1445,7 +1461,11 @@ fn updateError() []const u8 {
     return if (update_err[0] != 0) std.mem.sliceTo(&update_err, 0) else "The download is not a launcher exe. Try again later.";
 }
 
+/// Why this copy does not update itself (someone else replaces it, or it is read-only), if so.
+var no_update: ?[]const u8 = null;
+
 fn hasLauncher(r: Release) bool {
+    if (no_update != null) return false; // so no update, and no other versions to switch to
     for (r.assets) |x| if (std.mem.eql(u8, x.name, asset_name)) return true;
     return false;
 }
@@ -1629,6 +1649,117 @@ const Ctx = struct {
         }
     }
 };
+
+/// Before a worker thread starts.
+fn armBuild() void {
+    cancel.store(false, .release);
+    step_left = step_secs;
+    step_left[6] *= slowFactor("build");
+    result = .none;
+    started_ms = GetTickCount64();
+    running.store(true, .release);
+}
+
+// ── Without a window, for recomp launchers (recomplauncher.json) ───────────
+
+/// A line on stdout, where the recomp launcher reads it.
+fn tell(io: Io, comptime f: []const u8, args: anytype) void {
+    var buf: [2048]u8 = undefined;
+    Io.File.stdout().writeStreamingAll(io, std.fmt.bufPrint(&buf, f ++ "\n", args) catch return) catch {};
+}
+
+/// --prepare: build the game into out from the disc image or folder game ("" = from the files an
+/// earlier run extracted). "progress <0..1> <text>" lines while it works; the exit code.
+/// Runs again after every update, so a finished build of this version returns at once.
+/// Two stamps of its own: "version" (whose build the others are), "prepared" (all done).
+fn prepare(io: Io, gpa: std.mem.Allocator, game: []const u8, out: []const u8) u8 {
+    const cwd = Io.Dir.cwd();
+    tell(io, "progress 0.01 Checking your copy", .{});
+    _ = std.fmt.bufPrintSentinel(&out_buf, "{s}", .{out}, 0) catch return 1;
+    _ = std.fmt.bufPrintSentinel(&iso_buf, "{s}", .{game}, 0) catch return 1;
+    var b: [1200]u8 = undefined;
+    const stamps = std.fmt.bufPrint(&b, os("{s}\\build\\.stamps"), .{out}) catch return 1;
+    cwd.createDirPath(io, stamps) catch |e| {
+        tell(io, "Cannot write to {s}: {t}", .{ out, e });
+        return 1;
+    };
+    var dir = cwd.openDir(io, stamps, .{}) catch return 1;
+    defer dir.close(io);
+    var old: [128]u8 = undefined;
+    if (!std.mem.eql(u8, dir.readFile(io, "version", &old) catch "", version)) {
+        dir.deleteFile(io, "prepared") catch {};
+        for (stamp_names) |s| if (s.len != 0 and !std.mem.eql(u8, s, "extract")) dir.deleteFile(io, s) catch {};
+        dir.writeFile(io, .{ .sub_path = "version", .data = version }) catch |e| {
+            tell(io, "Cannot write to {s}: {t}", .{ out, e });
+            return 1;
+        };
+    } else if (hasStamp(io, "prepared") and hasFile(io, game_exe)) {
+        tell(io, "progress 1 Already built", .{});
+        return 0;
+    }
+    dir.deleteFile(io, "prepared") catch {};
+    if (!hasStamp(io, "extract")) {
+        const why: ?[]const u8 = if (readXbe(io, gpa, game)) |data|
+            (if (logic.checkXbe(data) == .wrong_game) "This is not Otogi: Myth of Demons (USA). Other games and the Japanese release are not supported." else null)
+        else |_|
+            "Cannot read an Xbox game from this. Choose your disc image, or the folder with default.xbe.";
+        if (why) |y| {
+            tell(io, "wrong-input game {s}", .{y});
+            return 1;
+        }
+    }
+
+    makeJob();
+    armBuild();
+    const total = @max(estimateFromStamps(io), 1);
+    const t = std.Thread.spawn(.{}, worker, .{ io, gpa }) catch return 1;
+    var shown: f32 = 0;
+    while (running.load(.acquire)) {
+        const f = std.math.clamp(1 - secsLeft() / total, @max(shown, 0.02), 0.99);
+        if (f - shown >= 0.005) {
+            shown = f;
+            tell(io, "progress {d:.3} {s}", .{ f, steps[@min(step_at.load(.acquire), steps.len - 1)] });
+        }
+        io.sleep(.fromMilliseconds(500), .awake) catch {};
+    }
+    t.join();
+    // All the build said, for the launcher's full log; it shows the last lines, so the reason goes last.
+    if (cwd.readFileAlloc(io, std.fmt.bufPrint(&b, os("{s}\\setup.log"), .{out}) catch return 1, gpa, .limited(64 << 20))) |log| {
+        Io.File.stdout().writeStreamingAll(io, log) catch {};
+    } else |_| {}
+    if (result != .ok) {
+        tell(io, "{s}", .{std.mem.sliceTo(&fail_msg, 0)});
+        return 1;
+    }
+    dir.writeFile(io, .{ .sub_path = "prepared", .data = "" }) catch return 1;
+    tell(io, "progress 1 Ready to play", .{});
+    return 0;
+}
+
+/// --play: the game from out, for as long as it runs; its exit code.
+fn playNow(io: Io, out: []const u8) u8 {
+    std.process.setCurrentPath(io, out) catch {
+        tell(io, "The game is not built yet: run its setup first ({s})", .{out});
+        return 1;
+    };
+    const argv: []const []const u8 = &.{if (windows) game_exe else "./" ++ game_exe};
+    if (!windows) {
+        const e = std.process.replace(io, .{ .argv = argv });
+        tell(io, "Could not start the game: {t}", .{e});
+        return 1;
+    }
+    makeJob(); // stopping this process stops the game
+    var child = std.process.spawn(io, .{ .argv = argv, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore }) catch |e| {
+        tell(io, "Could not start the game: {t}", .{e});
+        return 1;
+    };
+    if (job) |j| _ = AssignProcessToJobObject(j, child.id.?);
+    const term = child.wait(io) catch return 1;
+    return switch (term) {
+        .exited => |code| @truncate(code),
+        else => 1,
+    };
+}
 
 fn worker(io: Io, gpa: std.mem.Allocator) void {
     defer running.store(false, .release);
@@ -1858,6 +1989,7 @@ fn pipeline(c: *Ctx) !void {
 /// The launcher into the install folder, so it travels with the game and the
 /// next update lands there.
 fn installSelf(c: *Ctx) void {
+    if (std.c.getenv("RECOMPLAUNCHER") != null) return; // it updates its own copy; one here would go stale
     var p: [1100]u8 = undefined;
     const self = p[0 .. std.process.executablePath(c.io, &p) catch return];
     const dest = c.path("{s}\\" ++ asset_name, .{c.out});
