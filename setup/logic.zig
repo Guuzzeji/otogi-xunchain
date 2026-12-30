@@ -341,10 +341,18 @@ test "the graphics backend row has each system's own choices" {
     const rows = try tabRows(std.testing.allocator, &es, .graphics);
     defer std.testing.allocator.free(rows);
     try std.testing.expectEqualStrings(if (windows) "d3d11" else "gl", rows[0].value);
-    for (knownSetting("gfx").?.opts) |o| {
-        if (std.mem.eql(u8, o.v, rows[0].value)) return;
-    }
-    return error.NoChipForTheDefault;
+    // The page: the file's default is one of the chips, with no chip of its own beside them.
+    var out: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer out.deinit();
+    try formRml(&out.writer, rows, &.{}, false);
+    const has = struct {
+        fn has(rml: []const u8, what: []const u8) bool {
+            return std.mem.indexOf(u8, rml, what) != null;
+        }
+    }.has;
+    try std.testing.expectEqual(windows, has(out.written(), ">Direct3D 11<"));
+    try std.testing.expectEqual(!windows, has(out.written(), ">OpenGL ES<") and has(out.written(), ">Vulkan (Zink)<"));
+    try std.testing.expectEqual(windows, has(out.written(), "d3d11"));
 }
 
 /// The rows of one tab. The Keyboard and Controller tabs have the bindings:
