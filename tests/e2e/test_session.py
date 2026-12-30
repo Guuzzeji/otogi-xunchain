@@ -1,0 +1,84 @@
+"""What the MCP server gives an agent: sessions that replay, scenarios that save, the tools."""
+import asyncio, json, runpy, sys
+import pytest
+from otogi import HP, ROOT
+from session import Session, failed, parse_condition, parse_inputs, save, settings_env
+
+LEVEL = "Forbidden Mansion"
+
+
+def test_inputs_and_conditions():
+    assert parse_inputs("30 lup+a, 4 b,60") == [(30, "lup+a"), (4, "b"), (60, "")]
+    for bad in ("", "lup", "0 a", "5 q", "99999"):
+        with pytest.raises(ValueError):
+            parse_inputs(bad)
+    for bad in ("hp", "mana < 3", "level == Moon", "u32:0xFFFFFFFF == 1", "u64:0 == 1"):
+        with pytest.raises(ValueError):
+            parse_condition(bad)
+    assert settings_env({"widescreen": 0}) == {"RECOMP_WIDESCREEN": "0"}
+    with pytest.raises(ValueError):
+        settings_env({"harness": 1})
+
+
+def test_replays_and_saves(tmp_path):
+    s = Session("session", LEVEL, pictures=False)
+    try:
+        s.step(20, "lup")
+        for _ in range(10):  # split up on purpose: how it was stepped must not matter
+            s.step(1, "lup")
+        s.write(HP, "f32", 1500)  # it refills by itself, slowly
+        at = s.g.ticks
+        assert s.run_until("action != 0", 10, "b") is not None
+        assert s.run_until("hp < 0", 5) is None
+        # Through the pause menu, whose closing waits for the button to be let go.
+        s.step(60)
+        s.step(4, "start")
+        s.step(34)
+        for _ in range(6):
+            s.step(1, "b")
+        s.step(40)
+        end = s.state()
+        assert 1500 <= end["hp"] < 2000 and failed(s, ["hp < 2000", "x == 0"]) == ["x == 0"]
+
+        path, bad = save(s, "saved_by_test", 'It\'s "quoted"', ["hp < 2000", f"tick == {end['tick']}"], tmp_path)
+        assert not bad
+        with pytest.raises(FileExistsError):
+            save(s, "saved_by_test", "again", ["hp < 2000"], tmp_path)
+        runpy.run_path(str(path))["test_saved_by_test"]()
+
+        s = s.replayed(end["tick"])
+        assert s.state() == end
+        s = s.replayed(at)
+        assert s.g.ticks == at and s.state()["hp"] == 2000  # before the write
+    finally:
+        s.close()
+
+
+def test_mcp_server():
+    mcp = pytest.importorskip("mcp", exc_type=ImportError)  # WSL borrows Windows' packages, and this one has DLLs
+
+    async def play():
+        server = mcp.StdioServerParameters(command=sys.executable, args=["tests/e2e/mcp_server.py"], cwd=ROOT)
+        async with mcp.Client(server) as c:
+            async def call(name, error=False, **args):
+                r = await c.call_tool(name, args)
+                assert r.is_error == error, r.content
+                return r
+
+            assert {t.name for t in (await c.list_tools()).tools} >= {"start", "step", "record", "replay", "save_scenario"}
+            assert "call start" in (await call("state", error=True)).content[0].text
+            assert "Bamboo Thicket" in (await call("start", error=True, level="m000")).content[0].text
+            first = json.loads((await call("start", level=LEVEL)).content[0].text)
+            assert first["level"] == LEVEL and first["action"] == 0
+            after = json.loads((await call("step", inputs="30 lup, 4 b")).content[0].text)
+            assert after["tick"] == first["tick"] + 34 and after["action"] != 0
+            picture = (await call("record", ticks=4, per_tick=2)).content
+            assert [p.type for p in picture] == ["text", "image"] and picture[1].mime_type == "image/png"
+            assert "tick" in (await call("screenshot")).content[0].text
+            assert json.loads((await call("metrics")).content[0].text)["draws"] > 0
+            await call("record", error=True, ticks=100)
+            assert (await call("read_memory", address="0x13D8BA8", kind="f32")).structured_content == {"result": [2000.0]}
+            assert json.loads((await call("replay", to_tick=after["tick"])).content[0].text) == after
+            await call("stop")
+
+    asyncio.run(asyncio.wait_for(play(), 100))

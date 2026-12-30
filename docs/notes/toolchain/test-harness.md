@@ -15,7 +15,10 @@ own disc files; nothing of it is in CI, which has no disc.
   (`xbox_memory_layout.c`), `mcpx_apu_catch_up` (`apu_core.c`). All do nothing while the clock is 0.
 - Scripts: `tests/e2e/otogi.py` (client, standard library only), `tests/e2e/repeat.py` (do runs match?),
   `tests/e2e/levels.py` (does each level open, play and repeat?), `tests/e2e/test_basics.py` (the scenarios, pytest),
-  `tests/e2e/run.py` (build and run them on Windows and in WSL).
+  `tests/e2e/run.py` (build and run them on Windows and in WSL), `tests/e2e/session.py` (a play session that is kept,
+  replayed and saved as a test), `tests/e2e/mcp_server.py` (the same for an agent; `.mcp.json` starts it),
+  `tests/e2e/test_session.py`. How to use it all: `.claude/skills/game-testing/SKILL.md`; the agent:
+  `.claude/agents/game-tester.md`.
 - Env: `RECOMP_HARNESS`, `RECOMP_HARNESS_SHOW=1` (show the window), `RECOMP_HARNESS_BLIND=1` (no window, nothing
   drawn), `OTOGI_EXE` (which build the client runs).
 
@@ -48,6 +51,16 @@ More of the client:
 Levels go by the names the game's stage menu shows; `LEVELS` in `otogi.py` maps the 29 of them, in story order, to
 their ids (`map/mNNN`). They come from `menu/message/us/name/stage.msg`: records of id, name and text offsets.
 
+## MCP server
+An agent plays one game at a time through `start`, `step`, `run_until`, `state`, `screenshot`, `record`, `metrics`,
+`speed`, `read_memory`, `write_memory`, `replay`, `save_scenario` and `stop`. It is a thin layer over `Session`, which
+keeps every step: `replay(tick)` starts over and plays them again, `save_scenario` writes them as a pytest file.
+- Python packages `mcp` (2.4.1) and `pytest` go in `.venv`; the rest is the standard library. `.mcp.json` runs
+  `.venv/Scripts/python.exe`, or `OTOGI_PYTHON` where that is not the path (Linux).
+- Each server plays in `logs/e2e/mcp-<its process id>`: `otogi.log`, pictures, `audio.wav`. Nothing deletes old ones.
+- The game's output goes to its log only: on the server's stdout it would break the protocol.
+- `build` picks another build, to compare a fix with the version before it.
+
 ## Details: what makes runs repeat
 The game steps once per Swap. The harness acts at the end of Swap on the game thread, and what used to follow the
 PC's clock follows the tick count instead. Each of these made runs differ until it was handled:
@@ -76,7 +89,8 @@ PC's clock follows the tick count instead. Each of these made runs differ until 
   stack, innermost first (some are stale); the loop is in one of those functions.
 - **Leaving the pause menu** the game loops at `0xC87D0` (in `sub_000C85A0`) until the button is let go, reading the
   pad (`sub_0002FB90`) with no Swap. A scripted button held for the whole step never was, so that read lets go of the
-  pad (`src/manual.zig`). It is the only pad loop in the game without a Swap. Players always let go.
+  pad (`src/manual.zig`). It is the only pad loop in the game without a Swap. Players always let go. The pad stays
+  let go until the script asks for other buttons, so one step of 6 ticks and six of 1 play the same.
 - **Heap.** The toolkit's helper threads took 288 bytes each from the guest heap whenever they started, which
   moved every later pointer by a page in some runs. They are set aside before the game starts.
 - **rand()** keeps its state per thread; the harness seeds the game thread's (`sub_000EA0F2`).
@@ -92,6 +106,14 @@ through the toolkit's `RECOMP_AUDIO_WAV` tap, from the first tick. Movies are of
 
 ## Addresses
 - `0x13C9210`: the player's x, y (up), z, 3 floats. `0x13D3518`: what they are doing: 0 stands, 8 light attack.
+- Health refills by itself, slowly: 1500 to 1683 in some 160 ticks.
+- `0x1121394` and `0x1386AB0` (bytes): 1 while a scene plays. Opening shots set both, story intros (figures on black,
+  e.g. Eternal Night) only the second, A Chilled Moon's opening only the first. Start skips a scene, some only after
+  about 90 ticks, and another can follow. `take_control` taps it until neither is set and the stick moves the player: all 29
+  levels get there within 10 s of their first live tick. A Chilled Moon opens on a boss that kills a player who
+  stands still about 3 s later.
+- `0x1E79B8`: the cull planes of the stage camera. Its first float in Forbidden Mansion is -0.734 in widescreen, -0.822
+  without the fix for issue #60 (`tests/e2e/test_cull_planes_widescreen.py`).
 - Buttons: B is the light attack, Y the great one, A jumps, Start skips the opening shots and pauses.
 - Health 0 at `0x13D8BA8` kills: about 60 ticks later the menu opens on Restart Stage, which asks Yes / No (A twice).
 
@@ -113,6 +135,13 @@ render thread draws, so they never write in the middle of a game step.
 - Seen in a strip of the light attack: the blended pictures move the body and sword, but the sword's trail changes only
   once a tick.
 - Without the harness: Linux boots to the title at its normal pace. `zig build test` passes on both.
+
+### The agent, on a known bug
+2026-12-30, Windows: `game-tester` got a player's words ("things at the edges vanish in widescreen") and a build without
+the fix for issue #60. In 80 tool calls and 4.5 minutes it found flying enemies in Forbidden Mansion that vanish at both
+edges (`14 rleft, 400 lup, 16 rright`: in view at tick 1861, gone at 1862), showed that `widescreen` 0 and the fixed
+build do not, and read the too narrow planes. Its check became `test_cull_planes_widescreen.py`, which fails on that
+build and passes on this one. It could read these notes, which describe that fix; the pictures are its own.
 
 ### Every level
 2026-12-29, Windows, `levels.py`: each level twice, 600 ticks from its first live tick, 4 games at once. After the
@@ -159,6 +188,8 @@ A Chilled Moon (5). In Ethereal Palace none of seven inputs lived; the longest w
 ## Open
 - Each level was played for 20 s from its start. Later parts, bosses, endings and most cutscenes may hold more waits
   inside a tick.
+- The MCP server was only run on Windows: WSL's Python has no `mcp`, so its test is skipped there. The session layer
+  under it is tested on both.
 - Not played by hand on Windows without the harness since these changes.
 - `seeds/manual.h` gained seven functions, so a checkout needs a re-lift
   (`../core-game/relift-after-manual-header.md`).

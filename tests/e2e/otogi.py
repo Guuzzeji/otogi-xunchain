@@ -67,13 +67,15 @@ class Game:
         with socket.create_server(("127.0.0.1", 0)) as srv:
             srv.settimeout(timeout)
             e["RECOMP_HARNESS"] = str(srv.getsockname()[1])
-            self.proc = subprocess.Popen([str(exe)], cwd=self.dir, env=e)
+            # Its output is in otogi.log. Not on our stdout: the MCP server talks over that.
+            self.proc = subprocess.Popen([str(exe)], cwd=self.dir, env=e, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             atexit.register(self.proc.kill)  # a hung game never sees the connection close
             try:
                 self.sock, _ = srv.accept()
             except TimeoutError:
                 self.proc.kill()
                 raise GameDied(f"{exe} did not connect: a build without src/harness.zig? see {self.dir / 'otogi.log'}")
+        self.timeout, self.tick_s = timeout, 0
         self.sock.settimeout(timeout)
         self.ticks = 0
         try:
@@ -112,6 +114,7 @@ class Game:
 
     def step(self, ticks=1, held=""):
         """Run `ticks` game ticks holding `held`; the state hash after each."""
+        self.sock.settimeout(self.timeout + ticks * self.tick_s)
         out = struct.unpack(f"<{ticks}Q", self._ask("S", ticks, 0, pad_bytes(held), 8 * ticks))
         self.ticks += ticks
         return out
@@ -127,7 +130,8 @@ class Game:
     def speed(self, times):
         """1 is the game's own speed, 1/4 slow motion, 0 as fast as it runs. The game
         plays the same at any speed: only the wait between ticks changes."""
-        self._ask("F", round(1e6 / 30 / times) if times else 0)
+        self.tick_s = 1 / 30 / times if times else 0
+        self._ask("F", round(1e6 * self.tick_s))
 
     def record(self, ticks, held="", per_tick=1, every=1):
         """step() that also takes `per_tick` (1 to 8) pictures of each tick, or of one tick in
@@ -204,6 +208,7 @@ HP, HP_MAX = 0x13D8BA8, 0x13D8BB0  # f32, u32
 PLAYER = (0x13C91D0, 0x10800)  # the player object, HP and magic in it
 POS = 0x13C9210  # the player's x, y (up), z: 3 f32
 ACTION = 0x13D3518  # 0 standing, 8 a light attack
+SCENES = 0x1121394, 0x1386AB0  # u8: either is 1 while a scene plays and the player has no control
 EYE = (0x1386AB4, 12)  # the camera's position
 # All the game's variables: player, enemies, world, menus. Left out: 0x13EB000, 0x13EC000
 # and 0x1485000, whose pages hold five words from boot, which runs on the PC's clock.
@@ -229,13 +234,26 @@ def position(g):
     return struct.unpack("<3f", g.read(POS, 12))
 
 
+def in_scene(g):
+    """An opening or story scene is playing."""
+    return any(g.read(at, 1) != b"\0" for at in SCENES)
+
+
 def take_control(g):
-    """From a level's first live tick: skip its opening shots, then push the stick until
+    """From a level's first live tick: skip its opening scenes, then push the stick until
     the player walks. Leaves them standing."""
-    g.step(60)
-    g.step(4, "start")
-    x, _, z = position(g)
-    g.run_until(lambda g: abs(position(g)[0] - x) + abs(position(g)[2] - z) > 1000, 900, "lup")
+    end, walked, at = g.ticks + 1800, 0, position(g)
+    while walked < 1000:
+        if g.ticks >= end:
+            raise GameDied(f"the player did not get to walk in 1800 ticks, until tick {g.ticks}")
+        if in_scene(g):  # Start skips it, some only after a while
+            g.step(1, "start" if g.ticks % 30 < 4 else "")
+            walked = 0
+        else:
+            g.step(1, "lup")
+        was, at = at, position(g)
+        moved = abs(at[0] - was[0]) + abs(at[2] - was[2])
+        walked = walked + moved if moved < 1000 else 0  # further: put there, not walked
     g.step(60)
 
 

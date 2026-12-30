@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "otogi": {
+      "command": "${OTOGI_PYTHON:-.venv/Scripts/python.exe}",
+      "args": ["tests/e2e/mcp_server.py"]
+    }
+  }
+}

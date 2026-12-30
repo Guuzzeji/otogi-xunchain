@@ -33,6 +33,7 @@ pub var shots: u32 = 0; // pictures to write of each tick
 pub var no_pictures = false; // RECOMP_HARNESS_BLIND=1: no window, nothing drawn
 /// What the game's pad reads (XINPUT_GAMEPAD), as a host pad would give it.
 pub var pad: [18]u8 = @splat(0);
+var held: [18]u8 = @splat(0); // what the last 'S' asked for
 
 var io: std.Io = undefined;
 var stream: std.Io.net.Stream = undefined;
@@ -204,7 +205,11 @@ fn serve() !void {
     if (op == 'R' or op == 'W' or op == 'H') if (a > ram or b > ram - a) return error.BadRange;
     switch (op) {
         'S' => {
-            try r.readSliceAll(&pad);
+            var now: [18]u8 = undefined;
+            try r.readSliceAll(&now);
+            // The same buttons go on as they were: let go, if the game made the pad (sub_0002FB90).
+            if (!std.mem.eql(u8, &now, &held)) pad = now;
+            held = now;
             left = a;
             return;
         },
