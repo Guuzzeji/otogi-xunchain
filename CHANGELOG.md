@@ -7,6 +7,10 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ## [Unreleased]
 
+### Fixed
+- The pause menu (F10, or Back+Start) now pauses the sound with the game. Before, the music played on for a few
+  seconds and looping sounds such as fire never stopped. The music picks up where it left off when you resume.
+
 ## [0.15.0] - 2026-12-22
 
 ### Added

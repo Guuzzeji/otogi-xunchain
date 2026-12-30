@@ -3002,13 +3002,21 @@ fn renderThread() void {
         frameStats(cur);
         if (frame % 256 == 0) meshSweep();
         // Debug menu pause or the settings page: show this frame until resumed or stepped.
+        // The sound chip stops with the game: left running it plays the music
+        // until its stream runs out, and looping effects for good.
+        var held = false;
         while (debug_menu.holdFrame()) {
+            if (!held) mcpx_apu_host_pause(1);
+            held = true;
             serveSync();
             showFbo(hold[1 - hold_at].fbo);
             host.sleepMs(10);
         }
+        if (held) mcpx_apu_host_pause(0);
     }
 }
+
+extern fn mcpx_apu_host_pause(paused: c_int) void; // xboxrecomp/src/apu/apu_core.c
 
 /// `last` for the debug menu, and RECOMP_FPS=1: game frames and shown frames
 /// per second, guest work per frame (and the part inside draw()), draws per
