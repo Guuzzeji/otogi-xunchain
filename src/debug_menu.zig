@@ -146,8 +146,8 @@ pub fn metricsText(level: u8, window: *sdl.SDL_Window) void {
     var h: c_int = 0;
     _ = sdl.SDL_GetWindowSizeInPixels(window, &w, &h);
     const gfx = std.mem.span(std.c.getenv("RECOMP_GFX") orelse "d3d11");
-    // Linux has no ANGLE and no backend to choose: the system's GL ES draws (gl_hle.glInit).
-    const backend = if (!host.windows) "OpenGL ES" else if (std.ascii.eqlIgnoreCase(gfx, "vulkan")) "Vulkan" else if (std.ascii.eqlIgnoreCase(gfx, "gl")) "OpenGL" else "Direct3D 11";
+    // Linux has no ANGLE: the system's GL ES draws, on Vulkan if it is Mesa's Zink (gl_hle.glInit).
+    const backend = if (!host.windows) (if (gl_hle.onZink()) "Vulkan (Zink)" else "OpenGL ES") else if (std.ascii.eqlIgnoreCase(gfx, "vulkan")) "Vulkan" else if (std.ascii.eqlIgnoreCase(gfx, "gl")) "OpenGL" else "Direct3D 11";
     ui.set("metrics", "{d:.0} fps &#x00B7; {d:.1} ms, worst {d:.1}<br/><span class=\"more\">game {d:.0} steps/s &#x00B7; {d:.1} ms each &#x00B7; {d} draws<br/>{s} &#x00B7; {d}&#x00D7;{d} &#x00B7; internal {f}x</span>", .{
         shown_fps, ms, worst_ms, game_fps, work_avg, draws_avg, backend, w, h, logic.esc(std.mem.span(std.c.getenv("RECOMP_SCALE") orelse "2")),
     });

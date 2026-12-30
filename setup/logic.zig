@@ -1,6 +1,7 @@
 //! The launcher's logic that needs no window: settings.ini as a form, GitHub
 //! release notes as RmlUi markup, version order. `zig build test` runs the tests.
 const std = @import("std");
+const windows = @import("builtin").os.tag == .windows;
 
 /// `key = value` with comments (; or #) stripped, as otogi.exe reads it.
 pub fn setting(line: []const u8) ?[2][]const u8 {
@@ -86,7 +87,8 @@ const base_known = [_]Known{
     .{ .key = "widescreen", .label = "Widescreen (16:9)", .kind = .toggle, .tab = .display },
     .{ .key = "framerate", .label = "Frame rate", .kind = .chips, .summary = true, .live = true, .opts = &.{ .{ .v = "0", .label = "Monitor's" }, .{ .v = "30", .label = "30 (original)" }, .{ .v = "60", .label = "60" }, .{ .v = "120", .label = "120" }, .{ .v = "144", .label = "144" } }, .tab = .display },
     .{ .key = "vsync", .label = "V-sync", .kind = .toggle, .live = true, .tab = .display },
-    .{ .key = "gfx", .label = "Graphics backend", .kind = .chips, .opts = &.{ .{ .v = "d3d11", .label = "Direct3D 11" }, .{ .v = "vulkan", .label = "Vulkan" }, .{ .v = "gl", .label = "OpenGL" } }, .tab = .graphics },
+    // Windows: ANGLE's backends. Linux: the system's GL ES, or Vulkan through Mesa's Zink (gl_hle.glInit).
+    .{ .key = "gfx", .label = "Graphics backend", .kind = .chips, .opts = if (windows) &.{ .{ .v = "d3d11", .label = "Direct3D 11" }, .{ .v = "vulkan", .label = "Vulkan" }, .{ .v = "gl", .label = "OpenGL" } } else &.{ .{ .v = "gl", .label = "OpenGL ES" }, .{ .v = "vulkan", .label = "Vulkan (Zink)" } }, .tab = .graphics },
     .{ .key = "texture_filter", .label = "Texture filtering", .kind = .chips, .live = true, .tab = .graphics, .opts = &.{ .{ .v = "0", .label = "Original" }, .{ .v = "1", .label = "Trilinear" }, .{ .v = "4", .label = "4x anisotropic" }, .{ .v = "8", .label = "8x" }, .{ .v = "16", .label = "16x" } } },
     .{ .key = "fov", .label = "Field of view", .kind = .chips, .live = true, .tab = .graphics, .opts = &.{ .{ .v = "1", .label = "Original" }, .{ .v = "1.1", .label = "+10%" }, .{ .v = "1.2", .label = "+20%" }, .{ .v = "1.3", .label = "+30%" }, .{ .v = "1.4", .label = "+40%" } } },
     .{ .key = "mist_depth", .label = "Ground mist stays behind the ground", .kind = .toggle, .tab = .graphics },
@@ -326,17 +328,23 @@ pub fn withControlDefaults(gpa: std.mem.Allocator, text: []const u8, tab: Tab) !
     return cur;
 }
 
-/// The graphics backend is ANGLE's, and only Windows has ANGLE: no row for it
-/// elsewhere (Linux draws with the system's GL ES whatever `gfx` says).
-fn windowsOnly(key: []const u8) bool {
-    return @import("builtin").os.tag != .windows and std.mem.eql(u8, key, "gfx");
+/// The row as the form shows it. Off Windows `gfx` has two choices and every
+/// value but "vulkan" is the first: the file's own default is Windows's "d3d11".
+fn shown(e: Entry) Entry {
+    var r = e;
+    if (!windows and std.mem.eql(u8, e.key, "gfx") and !std.mem.eql(u8, e.value, "vulkan")) r.value = "gl";
+    return r;
 }
 
-test "the graphics backend row is Windows only" {
-    const es = [_]Entry{ .{ .key = "gfx", .value = "d3d11", .help = "" }, .{ .key = "fov", .value = "1", .help = "" } };
+test "the graphics backend row has each system's own choices" {
+    const es = [_]Entry{.{ .key = "gfx", .value = "d3d11", .help = "" }};
     const rows = try tabRows(std.testing.allocator, &es, .graphics);
     defer std.testing.allocator.free(rows);
-    try std.testing.expectEqual(@as(usize, if (@import("builtin").os.tag == .windows) 2 else 1), rows.len);
+    try std.testing.expectEqualStrings(if (windows) "d3d11" else "gl", rows[0].value);
+    for (knownSetting("gfx").?.opts) |o| {
+        if (std.mem.eql(u8, o.v, rows[0].value)) return;
+    }
+    return error.NoChipForTheDefault;
 }
 
 /// The rows of one tab. The Keyboard and Controller tabs have the bindings:
@@ -345,7 +353,7 @@ test "the graphics backend row is Windows only" {
 /// file, no rows.
 pub fn tabRows(gpa: std.mem.Allocator, es: []const Entry, tab: Tab) ![]Entry {
     var rows: std.ArrayList(Entry) = .empty;
-    for (es) |e| if (tabOf(e.key) == tab and !isBinding(e.key) and !windowsOnly(e.key)) try rows.append(gpa, e);
+    for (es) |e| if (tabOf(e.key) == tab and !isBinding(e.key)) try rows.append(gpa, shown(e));
     if (es.len == 0) return rows.toOwnedSlice(gpa);
     // The bindings (the tab's picture first, at the top of the page), then Reset.
     for (known) |k| if (k.tab == tab and k.def.len != 0) try rows.append(gpa, .{ .key = k.key, .value = current(es, k.key), .help = "" });
