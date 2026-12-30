@@ -137,14 +137,22 @@ pub fn build(b: *std.Build) void {
 /// GL ES 3 (setup/window_sdl.cpp), its SDL platform and GL3 renderer, as the game's menus.
 fn launcherModule(b: *std.Build, target: std.Build.ResolvedTarget) *std.Build.Module {
     const mod = b.createModule(.{ .root_source_file = b.path("setup/main.zig"), .target = target, .optimize = .ReleaseSmall, .link_libc = true });
+    // The C++ in a library of its own, which CI keeps between runs (zig build setup-ui, then -Dui-lib):
+    // Zig's cache knows a C++ file by its timestamp and inode, so a fresh checkout recompiles all 235.
+    const ui = b.addLibrary(.{ .name = "launcher_ui", .root_module = b.createModule(.{ .target = target, .optimize = .ReleaseSmall, .link_libc = true }) });
+    b.step("setup-ui", "Build only the launcher's C++ library").dependOn(&b.addInstallArtifact(ui, .{}).step);
+    if (b.option([]const u8, "ui-lib", "The launcher's C++ library, already built by setup-ui")) |p| {
+        mod.addObjectFile(b.path(p));
+        mod.link_libcpp = true;
+    } else mod.linkLibrary(ui);
     mod.addImport("host", b.createModule(.{ .root_source_file = b.path("src/host.zig"), .target = target }));
     if (target.result.os.tag == .windows) {
-        addRmlUi(b, mod, &.{ "RmlUi_Platform_Win32.cpp", "RmlUi_Renderer_DX11.cpp" }, "setup/window.cpp", &.{});
+        addRmlUi(b, ui.root_module, &.{ "RmlUi_Platform_Win32.cpp", "RmlUi_Renderer_DX11.cpp" }, "setup/window.cpp", &.{});
         mod.addWin32ResourceFile(.{ .file = b.path("setup/launcher.rc") }); // the icon
         for ([_][]const u8{ "d3d11", "dxgi", "d3dcompiler_47", "dwmapi", "imm32", "xinput1_4", "comdlg32", "user32", "gdi32", "ole32", "shell32", "advapi32", "windowscodecs" }) |l| mod.linkSystemLibrary(l, .{});
     } else {
-        addRmlUi(b, mod, &.{ "RmlUi_Platform_SDL.cpp", "RmlUi_Renderer_GL3.cpp" }, "setup/window_sdl.cpp", &.{ "-DRMLUI_SDL_VERSION_MAJOR=3", "-DRMLUI_PLATFORM_EMSCRIPTEN" });
-        for ([_][]const u8{ "SDL3", "GLESv2" }) |l| mod.linkSystemLibrary(l, .{});
+        addRmlUi(b, ui.root_module, &.{ "RmlUi_Platform_SDL.cpp", "RmlUi_Renderer_GL3.cpp" }, "setup/window_sdl.cpp", &.{ "-DRMLUI_SDL_VERSION_MAJOR=3", "-DRMLUI_PLATFORM_EMSCRIPTEN" });
+        for ([_][]const u8{ "SDL3", "GLESv2" }) |l| for ([_]*std.Build.Module{ mod, ui.root_module }) |m| m.linkSystemLibrary(l, .{});
     }
     return mod;
 }
