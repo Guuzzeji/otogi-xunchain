@@ -2063,6 +2063,39 @@ fn extend2d(verts: [*]const u8, stride: u32, n: u32, xprim: u32) ?[]const u8 {
     return ext_buf.items;
 }
 
+var row_buf: std.ArrayList(u8) = .empty;
+
+/// 2D that ends at the bottom of the screen reaches the buffer's last row. The
+/// game stops some of it a row short, at y 479 (the menus' lower band runs from
+/// 352 to 479, the upper one's 0 to 127 mirrored), which left a line of the
+/// layer beneath. And the rows the scale adds sit up to 1 - 1/scale below the
+/// last guest pixel centre (479): past the end of a quad drawn to 479.5, and
+/// past where a flipped tile's texture wraps (the title's lower border, v 0.99
+/// to -0.01). A quad ending in that row or on the edge has its bottom vertices
+/// moved to 480 plus that much, so those rows show what the guest's last row
+/// would. Returns the edited vertices, or null when no quad ends there.
+fn bottom2d(verts: [*]const u8, stride: u32, n: u32, xprim: u32) ?[]const u8 {
+    const group: u32 = if (xprim == 8) 4 else if (n <= 6) n else return null;
+    const to = 481 - 1 / @as(f32, @floatFromInt(scale));
+    var out: ?[]u8 = null;
+    var g: u32 = 0;
+    while (g + group <= n) : (g += group) {
+        var hi: f32 = -1e9;
+        for (g..g + group) |i| hi = @max(hi, std.mem.bytesToValue(f32, verts[i * stride + 4 ..][0..4]));
+        if (hi < 479 or hi > 480 or hi == to) continue;
+        if (out == null) {
+            row_buf.clearRetainingCapacity();
+            row_buf.appendSlice(alloc, verts[0 .. n * stride]) catch return null;
+            out = row_buf.items;
+        }
+        for (g..g + group) |i| {
+            const y: *align(1) f32 = @ptrCast(out.?[i * stride + 4 ..][0..4]);
+            if (y.* == hi) y.* = to;
+        }
+    }
+    return out;
+}
+
 /// Translate a vertex program's microcode once; genVs needs the result.
 fn vsGlsl(h: *HostVs) !void {
     if (h.glsl != null) return;
@@ -2208,6 +2241,13 @@ fn drawGl(xprim: u32, n: u32, idx: ?[*]align(1) const u16, up: ?[*]const u8, up_
         var bytes = (hi - lo + 1) * stride;
         const xs = if (p.key.rhw != 0) xSpan(src, stride, hi - lo + 1) else [2]f32{ 1, 1 };
         if (logging and p.key.rhw != 0) std.debug.print("       x={d:.1}..{d:.1} n={d} prim={d} idx={}\n", .{ xs[0], xs[1], n, xprim, idx != null });
+        // 2D ending at the bottom of the screen reaches the last row (bottom2d). Not a draw
+        // of a render target: a post effect's copy of the screen keeps its scale.
+        if (p.key.rhw != 0 and target_fbo == fbo and idx == null and for (d.tex) |t| {
+            if (t.rt) break false;
+        } else true) if (bottom2d(src, stride, n, xprim)) |b2| {
+            src = b2.ptr;
+        };
         // 2D at a screen edge reaches the wide buffer's edge (backgrounds, banners, tiled
         // pictures, fades, letterbox bars); one spanning the width that extend2d cannot
         // edit, or that draws a back buffer copy back (it holds the whole buffer), stretches.
