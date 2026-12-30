@@ -10,7 +10,7 @@ Notes on otogi-xunchain.exe (the launcher, formerly setup): build pipeline, disc
 - [ui-host-and-rmlui.md](ui-host-and-rmlui.md): the window, the RmlUi build and the Zig-to-page bridge.
 - [rcss-gotchas.md](rcss-gotchas.md): RmlUi/RCSS things that did not work and the workarounds.
 - [launcher-look-and-art.md](launcher-look-and-art.md): game art, gold on ink, fonts.
-- [pad-controls-and-layout.md](pad-controls-and-layout.md): XInput navigation and the pad-first two-level layout.
+- [pad-controls-and-layout.md](pad-controls-and-layout.md): pad navigation, right-stick scrolling and the pad-first two-level layout.
 - [install-page.md](install-page.md): Install tabs, build state, Stop, Uninstall.
 - [linux-icons.md](linux-icons.md): MDL2 icons swapped for Unicode symbols on Linux.
 - [app-icons.md](app-icons.md): make-icons.ps1 and the embedded .ico files.
