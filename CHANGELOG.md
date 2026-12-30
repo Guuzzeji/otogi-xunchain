@@ -10,6 +10,8 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 ### Fixed
 - The thin strip at the right edge of the screen is gone: menu backgrounds stopped a pixel short of it, and on a
   16:9 screen the whole picture was one column narrow.
+- Enemies and objects near the left and right of the screen no longer pop in and out in widescreen or with a
+  higher field of view (#60): the game was still deciding what to draw for a 4:3 picture.
 
 ## [0.15.0] - 2026-12-22
 

@@ -1,6 +1,7 @@
 # Every push and pull request, one job per OS: setup builds and the tests pass (and on
 # Windows, the version has a changelog section). The game itself needs the lifted C (from
 # a disc), so CI builds only the launchers, which is what players download.
+# A push to main (a merged PR) then publishes those launchers as the "nightly" pre-release.
 name: CI
 
 on:
@@ -82,3 +83,52 @@ jobs:
           path: ../out
       - name: No instruction beyond baseline x86-64
         run: bash .github/check-baseline.sh ../out/otogi-xunchain-windows/otogi-xunchain.exe ../out/otogi-xunchain-linux-x86_64/otogi-xunchain-linux-x86_64
+
+  # One rolling pre-release, replaced by every merge, for testers:
+  # https://github.com/Guuzzeji/otogi-xunchain/releases/tag/nightly
+  # A pre-release never becomes "Latest" and the launcher's updater skips it, so players on normal releases
+  # (release.yml) never get one. One tag, not one per merge: the launcher reads only the first page of releases.
+  nightly:
+    name: Nightly (publish the launchers for testers)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: baseline
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: ../out
+      - name: Replace the nightly pre-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Two merges close together: only the newest publishes, whichever build ends first.
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          [ "$head" = "$GITHUB_SHA" ] || { echo "main has moved on to $head; its own run publishes"; exit 0; }
+          version=$(tr -d '\r' < build.zig.zon | sed -n 's/^ *\.version = "\(.*\)",/\1/p')
+          out=../out
+          # People download the files with the version in the name. The bare names stay too: launchers already out
+          # there update themselves from exactly those (asset_name in setup/main.zig).
+          name="otogi-xunchain-v$version-nightly-${GITHUB_SHA::7}"
+          win=$out/otogi-xunchain-windows/otogi-xunchain.exe
+          linux=$out/otogi-xunchain-linux-x86_64/otogi-xunchain-linux-x86_64
+          cp "$win" "$out/$name.exe"
+          cp "$linux.tar.gz" "$out/$name-linux-x86_64.tar.gz"
+          {
+            echo "Test build of the newest merged changes ($GITHUB_SHA). It may be broken; the normal release is [here](https://github.com/$GITHUB_REPOSITORY/releases/latest)."
+            echo
+            echo "**Already installed?** Replacing the launcher alone keeps the old game. Put the new launcher in the install folder, open a terminal there and rebuild (about 8 minutes, saves and settings stay):"
+            echo "- Windows (Command Prompt): \`$name.exe --rebuild \"%CD%\"\`"
+            echo '- Linux: `./otogi-xunchain-linux-x86_64 --rebuild "$PWD"`'
+            echo
+            echo "## Changes since the last normal release"
+            awk '/^## \[Unreleased\]/{f=1;next} /^## \[/{f=0} f' CHANGELOG.md
+          } > ../notes.md
+          if gh release view nightly >/dev/null 2>&1; then gh release delete nightly --cleanup-tag --yes; fi
+          gh release create nightly "$out/$name.exe" "$out/$name-linux-x86_64.tar.gz" \
+            "$win#Self-update file (Windows): otogi-xunchain.exe" "$linux#Self-update file (Linux): otogi-xunchain-linux-x86_64" \
+            setup/assets/OFL-ShipporiMinchoB1.txt setup/assets/THIRD-PARTY-NOTICES.txt \
+            --prerelease --target "$GITHUB_SHA" --title "Nightly $(date -u +%F) (${GITHUB_SHA::7})" --notes-file ../notes.md

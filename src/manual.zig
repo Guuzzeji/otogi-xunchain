@@ -145,6 +145,20 @@ export fn sub_000E983E() void {
     sub_000E983E_gen();
 }
 
+/// The stage camera's cull planes: (fov, height / width, near, far, &eye), built
+/// apart from the projection (issue #60). They get the same widening and fov as
+/// sub_000E983E gives the picture, or objects at the sides of the view are culled.
+extern fn sub_00016A80_gen() void;
+export fn sub_00016A80() void {
+    const ratio: *volatile f32 = @ptrCast(mem32(g_esp + 8));
+    if (@abs(ratio.* - 3.0 / 4.0) < 0.01) {
+        ratio.* /= @import("gl_hle.zig").wide();
+        const fov: *volatile f32 = @ptrCast(mem32(g_esp + 4));
+        fov.* = @min(fov.* * @import("cheats.zig").envScale("RECOMP_FOV"), 2.6);
+    }
+    sub_00016A80_gen();
+}
+
 /// The game's pad read (pads, cdecl; the stage loop passes 0x1120FB8): XAPI
 /// state to each port's 0xDC-byte record, sticks as floats at +20 (LX LY RX
 /// RY) after its dead zone, XInput's sticks at +10. Camera speed and the mouse
