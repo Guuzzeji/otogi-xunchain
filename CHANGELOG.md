@@ -10,6 +10,20 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 ### Fixed
 - The pause menu (F10, or Back+Start) now pauses the sound with the game. Before, the music played on for a few
   seconds and looping sounds such as fire never stopped. The music picks up where it left off when you resume.
+- Launcher, with a controller: the logs (Install > Log, Help & logs) and pages longer than the screen could not be
+  scrolled, so on a Steam Deck most of a log was out of reach. The right stick now scrolls: the page while you are on
+  a button, the log once you move onto it with the d-pad (it gets a gold outline). The button hints show **RS Scroll**
+  whenever there is something to scroll.
+- The launcher no longer starts the game again by itself after you quit from the pause menu with a controller
+  (seen on Steam Deck). The button press that confirmed the quit could reach the launcher and press Play; a button
+  that is already down when the launcher comes back, or when it starts, now does nothing until it is let go.
+- The thin strip at the right edge of the screen is gone: menu backgrounds stopped a pixel short of it, and on a
+  16:9 screen the whole picture was one column narrow.
+- The thin line along the bottom of the screen is gone: the menus' lower band stopped a row short of the edge (an
+  orange line under the Load and stage menus), and the title screen and main menu had a bright line under their
+  black border.
+- Enemies and objects near the left and right of the screen no longer pop in and out in widescreen or with a
+  higher field of view (#60): the game was still deciding what to draw for a 4:3 picture.
 
 ## [0.15.0] - 2026-12-22
 

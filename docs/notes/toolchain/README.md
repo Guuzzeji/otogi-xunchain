@@ -10,5 +10,5 @@ Zig, Python, the lifter pipeline, game data, and the CI, release and versioning 
 - [disasm-text-only-flag.md](disasm-text-only-flag.md): why `--text-only` drops functions the game calls.
 - [lift-untranslated-instructions.md](lift-untranslated-instructions.md): the 78 untranslated instructions and which ones matter.
 - [versions-and-releases.md](versions-and-releases.md): where the version and build_info come from; changelog rules.
-- [ci-and-pr-checks.md](ci-and-pr-checks.md): ci.yml and pr.yml checks.
+- [ci-and-pr-checks.md](ci-and-pr-checks.md): ci.yml and pr.yml checks, and the nightly pre-release.
 - [release-workflow.md](release-workflow.md): the manual release run, auto bump from PR boxes, and what it publishes.

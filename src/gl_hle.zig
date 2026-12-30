@@ -2011,6 +2011,7 @@ fn extend2d(verts: [*]const u8, stride: u32, n: u32, xprim: u32) ?[]const u8 {
     ext_buf.appendSlice(alloc, verts[0 .. n * stride]) catch return null;
     const v = ext_buf.items;
     const off: f32 = @floatFromInt((bbw() - 640) / 2);
+    const off_r = @as(f32, @floatFromInt(bbw() - 640)) - off; // the pillars total an odd 213: the right one is a pixel wider
     const f = struct {
         fn at(b: []u8, i: usize) *align(1) f32 {
             return @ptrCast(b[i..][0..4]);
@@ -2053,13 +2054,46 @@ fn extend2d(verts: [*]const u8, stride: u32, n: u32, xprim: u32) ?[]const u8 {
         for (0..ntc) |c| grad[c] = (f(v, b * stride + tc + 4 * c).* - f(v, ai * stride + tc + 4 * c).*) / dx;
         for (g..g + group) |i| {
             const x = f(v, i * stride);
-            const d: f32 = if (x.* <= 0.5) -off else if (x.* >= 639) off else continue;
+            const d: f32 = if (x.* <= 0.5) -off else if (x.* >= 639) off_r else continue;
             x.* += d;
             for (0..ntc) |c| f(v, i * stride + tc + 4 * c).* += d * grad[c];
         }
     }
     ext_buf.appendSlice(alloc, ext_tail.items) catch return null;
     return ext_buf.items;
+}
+
+var row_buf: std.ArrayList(u8) = .empty;
+
+/// 2D that ends at the bottom of the screen reaches the buffer's last row. The
+/// game stops some of it a row short, at y 479 (the menus' lower band runs from
+/// 352 to 479, the upper one's 0 to 127 mirrored), which left a line of the
+/// layer beneath. And the rows the scale adds sit up to 1 - 1/scale below the
+/// last guest pixel centre (479): past the end of a quad drawn to 479.5, and
+/// past where a flipped tile's texture wraps (the title's lower border, v 0.99
+/// to -0.01). A quad ending in that row or on the edge has its bottom vertices
+/// moved to 480 plus that much, so those rows show what the guest's last row
+/// would. Returns the edited vertices, or null when no quad ends there.
+fn bottom2d(verts: [*]const u8, stride: u32, n: u32, xprim: u32) ?[]const u8 {
+    const group: u32 = if (xprim == 8) 4 else if (n <= 6) n else return null;
+    const to = 481 - 1 / @as(f32, @floatFromInt(scale));
+    var out: ?[]u8 = null;
+    var g: u32 = 0;
+    while (g + group <= n) : (g += group) {
+        var hi: f32 = -1e9;
+        for (g..g + group) |i| hi = @max(hi, std.mem.bytesToValue(f32, verts[i * stride + 4 ..][0..4]));
+        if (hi < 479 or hi > 480 or hi == to) continue;
+        if (out == null) {
+            row_buf.clearRetainingCapacity();
+            row_buf.appendSlice(alloc, verts[0 .. n * stride]) catch return null;
+            out = row_buf.items;
+        }
+        for (g..g + group) |i| {
+            const y: *align(1) f32 = @ptrCast(out.?[i * stride + 4 ..][0..4]);
+            if (y.* == hi) y.* = to;
+        }
+    }
+    return out;
 }
 
 /// Translate a vertex program's microcode once; genVs needs the result.
@@ -2207,6 +2241,13 @@ fn drawGl(xprim: u32, n: u32, idx: ?[*]align(1) const u16, up: ?[*]const u8, up_
         var bytes = (hi - lo + 1) * stride;
         const xs = if (p.key.rhw != 0) xSpan(src, stride, hi - lo + 1) else [2]f32{ 1, 1 };
         if (logging and p.key.rhw != 0) std.debug.print("       x={d:.1}..{d:.1} n={d} prim={d} idx={}\n", .{ xs[0], xs[1], n, xprim, idx != null });
+        // 2D ending at the bottom of the screen reaches the last row (bottom2d). Not a draw
+        // of a render target: a post effect's copy of the screen keeps its scale.
+        if (p.key.rhw != 0 and target_fbo == fbo and idx == null and for (d.tex) |t| {
+            if (t.rt) break false;
+        } else true) if (bottom2d(src, stride, n, xprim)) |b2| {
+            src = b2.ptr;
+        };
         // 2D at a screen edge reaches the wide buffer's edge (backgrounds, banners, tiled
         // pictures, fades, letterbox bars); one spanning the width that extend2d cannot
         // edit, or that draws a back buffer copy back (it holds the whole buffer), stretches.
@@ -3093,8 +3134,11 @@ fn blitWindow(src: gl.GLuint) void {
     gl.glClearColor(0, 0, 0, 1);
     gl.glClear(gl.GL_COLOR_BUFFER_BIT);
     const bw: i32 = @intCast(bbw());
-    const w: i32 = @min(sz[0], @divTrunc(sz[1] * bw, 480));
-    const h: i32 = @divTrunc(w * 480, bw);
+    // The picture's aspect, not the buffer's: 853 columns are a third of a pixel short of
+    // 16:9, which left a black column at the right of a 16:9 window.
+    const aspect = 640.0 * wide() / 480.0;
+    const w: i32 = @min(sz[0], @as(i32, @intFromFloat(@round(@as(f32, @floatFromInt(sz[1])) * aspect))));
+    const h: i32 = @min(sz[1], @as(i32, @intFromFloat(@round(@as(f32, @floatFromInt(w)) / aspect))));
     const x = @divTrunc(sz[0] - w, 2);
     const y = @divTrunc(sz[1] - h, 2);
     gl.glBlitFramebuffer(0, 0, bw * @as(i32, @intCast(scale)), @intCast(480 * scale), x, y + h, x + w, y, gl.GL_COLOR_BUFFER_BIT, gl.GL_LINEAR);
