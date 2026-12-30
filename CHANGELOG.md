@@ -13,6 +13,8 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 - The thin line along the bottom of the screen is gone: the menus' lower band stopped a row short of the edge (an
   orange line under the Load and stage menus), and the title screen and main menu had a bright line under their
   black border.
+- Enemies and objects near the left and right of the screen no longer pop in and out in widescreen or with a
+  higher field of view (#60): the game was still deciding what to draw for a 4:3 picture.
 
 ## [0.15.0] - 2026-12-22
 

@@ -10,6 +10,7 @@ extern void sub_000FA0C0_gen(void);  /* D3D pushbuffer kick: no PFB flush wait *
 extern void sub_000C81A0_gen(void);  /* game: XMV movie step (RECOMP_NO_MOVIE skips) */
 extern void sub_000E983E_gen(void);  /* D3DXMatrixPerspectiveFovLH: widescreen aspect, fov */
 extern void sub_000167B0_gen(void);  /* game: sphere-in-frustum test, counted per call site */
+extern void sub_00016A80_gen(void);  /* game: cull planes of the stage camera: widescreen ratio, fov */
 extern void sub_00044060_gen(void);  /* game: pad read; camera speed and mouse on the right stick */
 
 /* src/manual.zig: XAPI input */
