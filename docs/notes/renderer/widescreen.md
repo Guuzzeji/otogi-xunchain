@@ -1,7 +1,7 @@
 # Widescreen (16:9, hor+): projection, 2D edge extension, movie
 
 Area: renderer · Status: fixed · Issues: #9 (movie)
-Stages: stage camera, title screen, pause menu, cutscene letterbox · Updated: 2026-12-21
+Stages: stage camera, title screen, pause menu, cutscene letterbox · Updated: 2026-12-29
 
 ## Summary
 Widescreen is on by default: the back buffer is 853x480 and 3D stretches across it in stages, while 2D edges are extended
@@ -62,6 +62,35 @@ Pause-blur and "In the Heavens" targets that hold the whole wide view, commit `b
 -    if (target_fbo != fbo) for (stage_tex) |t| if (isCopy(t)) addCopy(d3d.resData(render_target));
 +    } else false)) addCopy(d3d.resData(render_target));
 ```
+
+## The right-edge column (2026-12-29)
+A Steam Deck player saw a thin strip at the right edge of the stage-select screen where the tiled background
+did not reach. Two causes:
+- `extend2d`: `bbw()` is 853, so the pillars total 213 px, an odd number. `off` is 106 and both edges moved by
+  106: the right edge landed on 746 of 853 and the last guest column (2 host columns at `scale` 2) kept the clear
+  colour. The right edge now moves by `bbw() - 640 - off` (107). Banner tiles were not affected (they overshoot).
+- `blitWindow` (16:9 windows only, not the Deck's 1280x800): it sized the picture from the buffer's 853:480, a
+  third of a pixel short of 16:9, so a 2560x1440 window got a 2559 px picture and one black column at the right.
+  It now uses the picture's aspect (`640 * wide() / 480`) and rounds.
+
+Commit `0ae2097` (Fix the missing column at the right edge of the screen):
+```zig
++    const off_r = @as(f32, @floatFromInt(bbw() - 640)) - off; // the pillars total an odd 213: the right one is a pixel wider
+-            const d: f32 = if (x.* <= 0.5) -off else if (x.* >= 639) off else continue;
++            const d: f32 = if (x.* <= 0.5) -off else if (x.* >= 639) off_r else continue;
+```
+```zig
+-    const w: i32 = @min(sz[0], @divTrunc(sz[1] * bw, 480));
+-    const h: i32 = @divTrunc(w * 480, bw);
++    const aspect = 640.0 * wide() / 480.0;
++    const w: i32 = @min(sz[0], @as(i32, @intFromFloat(@round(@as(f32, @floatFromInt(sz[1])) * aspect))));
++    const h: i32 = @min(sz[1], @as(i32, @intFromFloat(@round(@as(f32, @floatFromInt(w)) / aspect))));
+```
+
+Tested on Windows, d3d11, scale 2, 2560x1440, with `RECOMP_SHOT` frames of the title, menus and m001: the last
+window column was black (0) in every frame before; after, it matches its neighbours (title: 129.5 beside 129.3).
+Not tested at 1280x800, where `w` is 1280 either way and only the `extend2d` half applies. The 4:3 middle is
+still 106 px left and 107 px right (`bbSpan`).
 
 ## Open
 - Pause menu overlay: a full-width overlay's clamped texture edge darkens the left pillar a little.

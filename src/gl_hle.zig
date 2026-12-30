@@ -2011,6 +2011,7 @@ fn extend2d(verts: [*]const u8, stride: u32, n: u32, xprim: u32) ?[]const u8 {
     ext_buf.appendSlice(alloc, verts[0 .. n * stride]) catch return null;
     const v = ext_buf.items;
     const off: f32 = @floatFromInt((bbw() - 640) / 2);
+    const off_r = @as(f32, @floatFromInt(bbw() - 640)) - off; // the pillars total an odd 213: the right one is a pixel wider
     const f = struct {
         fn at(b: []u8, i: usize) *align(1) f32 {
             return @ptrCast(b[i..][0..4]);
@@ -2053,7 +2054,7 @@ fn extend2d(verts: [*]const u8, stride: u32, n: u32, xprim: u32) ?[]const u8 {
         for (0..ntc) |c| grad[c] = (f(v, b * stride + tc + 4 * c).* - f(v, ai * stride + tc + 4 * c).*) / dx;
         for (g..g + group) |i| {
             const x = f(v, i * stride);
-            const d: f32 = if (x.* <= 0.5) -off else if (x.* >= 639) off else continue;
+            const d: f32 = if (x.* <= 0.5) -off else if (x.* >= 639) off_r else continue;
             x.* += d;
             for (0..ntc) |c| f(v, i * stride + tc + 4 * c).* += d * grad[c];
         }
@@ -3085,8 +3086,11 @@ fn blitWindow(src: gl.GLuint) void {
     gl.glClearColor(0, 0, 0, 1);
     gl.glClear(gl.GL_COLOR_BUFFER_BIT);
     const bw: i32 = @intCast(bbw());
-    const w: i32 = @min(sz[0], @divTrunc(sz[1] * bw, 480));
-    const h: i32 = @divTrunc(w * 480, bw);
+    // The picture's aspect, not the buffer's: 853 columns are a third of a pixel short of
+    // 16:9, which left a black column at the right of a 16:9 window.
+    const aspect = 640.0 * wide() / 480.0;
+    const w: i32 = @min(sz[0], @as(i32, @intFromFloat(@round(@as(f32, @floatFromInt(sz[1])) * aspect))));
+    const h: i32 = @min(sz[1], @as(i32, @intFromFloat(@round(@as(f32, @floatFromInt(w)) / aspect))));
     const x = @divTrunc(sz[0] - w, 2);
     const y = @divTrunc(sz[1] - h, 2);
     gl.glBlitFramebuffer(0, 0, bw * @as(i32, @intCast(scale)), @intCast(480 * scale), x, y + h, x + w, y, gl.GL_COLOR_BUFFER_BIT, gl.GL_LINEAR);
