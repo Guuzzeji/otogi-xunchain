@@ -6,8 +6,8 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your copy of Otogi: Myth of Demons (USA): its disc image (.iso), or its folder with default.xbe.",
-      "help": "Only the USA version works.",
+      "label": "Your USA disc image (.iso), or its folder",
+      "help": "The folder is the one with default.xbe. Only the USA version works.",
       "formats": [{ "type": "file", "extensions": ["iso"] }, { "type": "folder" }],
       "check": { "file": "default.xbe", "xdvdfs": "default.xbe" }
     }
