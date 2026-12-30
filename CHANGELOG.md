@@ -7,11 +7,16 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ## [Unreleased]
 
+### Added
+- Linux and Steam Deck: **Vulkan**. Settings > Graphics > Graphics backend > **Vulkan (Zink)** (`gfx = vulkan`) draws
+  the game with Vulkan, through Mesa's Zink driver, in place of OpenGL ES. It applies at the next start. If the
+  system has no Vulkan driver the game uses OpenGL ES and says so in `otogi.log`. It has run in WSL2 on a software
+  Vulkan driver only: not yet on a real GPU or a Steam Deck, so it is not known to be faster (discussion #62).
+
 ### Fixed
-- Linux and Steam Deck: the full metrics overlay said "Direct3D 11" (or "Vulkan", with `gfx = vulkan`) although
-  the game always draws with the system's OpenGL ES there; it now says "OpenGL ES". The Graphics backend setting,
-  which only does something on Windows, is no longer shown in the launcher's or the pause menu's settings on Linux
-  (discussion #62).
+- Linux and Steam Deck: the full metrics overlay said "Direct3D 11" although the game draws with the system's
+  OpenGL ES there; it now says "OpenGL ES", or "Vulkan (Zink)". The Graphics backend setting showed Windows's
+  three choices, which did nothing on Linux; it now has Linux's own two (discussion #62).
 - Stage music could go silent, or music and effects could turn into loud noise, in the middle of a stage and stay
   that way until the next stage (issue #59, reported on a Steam Deck, and most likely the same fault as #41).
   It was rare and random. The cause found is the game's sound code being run from two threads at once, so a sound

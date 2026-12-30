@@ -5,7 +5,7 @@ launcher on SDL, release builds and the SteamOS problems.
 
 - [build-and-host.md](build-and-host.md): how `zig build` picks the Linux target and toolkit files, and what `host.zig` covers.
 - [renderer-and-wslg.md](renderer-and-wslg.md): the GL ES context through EGL on Mesa, and the WSLg llvmpipe vs D3D12 speed.
-- [vulkan-on-linux.md](vulkan-on-linux.md): no Vulkan on Linux (GL ES on Mesa), the backend label and setting row fix, Zink as the way to Vulkan.
+- [vulkan-on-linux.md](vulkan-on-linux.md): `gfx = vulkan` on Linux (Mesa's Zink, with the fallback to OpenGL ES), and the backend label and setting row fix.
 - [mmio-traps.md](mmio-traps.md): the AC'97 MMIO trap on x86-64 Linux (`mmio_ctx_t`, the SIGSEGV handler).
 - [handles.md](handles.md): guest handles crashing the Win32 compat layer, and the `obj_of` arena check.
 - [file-name-case.md](file-name-case.md): the disc's file-name case vs the title's, and `fold_case`.
