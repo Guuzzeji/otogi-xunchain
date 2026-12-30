@@ -8,6 +8,10 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 ## [Unreleased]
 
 ### Fixed
+- Linux and Steam Deck: the full metrics overlay said "Direct3D 11" (or "Vulkan", with `gfx = vulkan`) although
+  the game always draws with the system's OpenGL ES there; it now says "OpenGL ES". The Graphics backend setting,
+  which only does something on Windows, is no longer shown in the launcher's or the pause menu's settings on Linux
+  (discussion #62).
 - Stage music could go silent, or music and effects could turn into loud noise, in the middle of a stage and stay
   that way until the next stage (issue #59, reported on a Steam Deck, and most likely the same fault as #41).
   It was rare and random. The cause found is the game's sound code being run from two threads at once, so a sound
