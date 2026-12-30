@@ -25,6 +25,8 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
   that is already down when the launcher comes back, or when it starts, now does nothing until it is let go.
 - The thin strip at the right edge of the screen is gone: menu backgrounds stopped a pixel short of it, and on a
   16:9 screen the whole picture was one column narrow.
+- In widescreen, the ripple over the title screen (after Start, New Game or Load Game) spreads over the whole picture. It
+  was cut off in a straight line near the right side, then jumped.
 - The thin line along the bottom of the screen is gone: the menus' lower band stopped a row short of the edge (an
   orange line under the Load and stage menus), and the title screen and main menu had a bright line under their
   black border.

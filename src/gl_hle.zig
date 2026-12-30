@@ -2251,13 +2251,18 @@ fn drawGl(xprim: u32, n: u32, idx: ?[*]align(1) const u16, up: ?[*]const u8, up_
         // 2D at a screen edge reaches the wide buffer's edge (backgrounds, banners, tiled
         // pictures, fades, letterbox bars); one spanning the width that extend2d cannot
         // edit, or that draws a back buffer copy back (it holds the whole buffer), stretches.
+        // A copy not laid on the screen from its left edge (the title's growing ripple) keeps
+        // its 4:3 place and size, but is not cut off at the 4:3 picture's edges.
         // A movie frame stays 4:3 (isMovie).
         if (p.key.rhw != 0 and target_fbo == fbo and wide() > 1 and (xs[0] <= 0.5 or xs[1] >= 639) and !d.tex[0].movie) {
-            const copy = for (d.tex) |t| {
-                if (t.copy or (xs[0] <= 0.5 and xs[1] >= 639 and t.still)) break true;
-            } else false;
-            const ext = if (!copy and idx == null and vp.x == 0 and vp.w == 640) extend2d(src, stride, n, xprim) else null;
-            if (logging) std.debug.print("       edge: copy={} ext={}\n", .{ copy, ext != null });
+            var copy = false;
+            var still = false;
+            for (d.tex) |t| {
+                copy = copy or t.copy;
+                still = still or (xs[0] <= 0.5 and xs[1] >= 639 and t.still);
+            }
+            const ext = if (idx != null or vp.x != 0 or vp.w != 640) null else if (copy and @abs(xs[0]) > 0.5) src[0..bytes] else if (copy or still) null else extend2d(src, stride, n, xprim);
+            if (logging) std.debug.print("       edge: copy={} still={} ext={}\n", .{ copy, still, ext != null });
             if (ext) |e| {
                 src = e.ptr;
                 bytes = @intCast(e.len);
