@@ -7,6 +7,10 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ## [Unreleased]
 
+### Fixed
+- The thin strip at the right edge of the screen is gone: menu backgrounds stopped a pixel short of it, and on a
+  16:9 screen the whole picture was one column narrow.
+
 ## [0.15.0] - 2026-12-22
 
 ### Added
