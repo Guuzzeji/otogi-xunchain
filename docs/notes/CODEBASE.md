@@ -22,6 +22,7 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
 - `seeds/manual.h`: which guest functions the host replaces or wraps; the lifter reads it (`--exclude-manual`).
 - `settings.ini`: the template the launcher installs, one comment block per setting.
 - `src/`: the game's host. `setup/`: the launcher. `docs/`: these notes and the screenshots.
+- `tests/e2e/`: Python scripts that play the game through the harness (local only: they need the disc's files).
 - `.github/`: CI and the nightly pre-release (`ci.yml`), the PR check (`pr.yml`), the release (`release.yml`), `check-baseline.sh`.
 - `.claude/skills/`: `notes`, `readme`, `ux-review`, `vm-testing`.
 
@@ -37,6 +38,8 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
   edge rules, frame interpolation (`frameMatch`, `frameReplay`), mesh cache, shader cache and list (`warm`).
 - `pacer.zig`: the running cost of one in-between frame, which decides how many are drawn.
 - `input.zig`, `pad.zig`: SDL3 pads, keyboard and mouse into the guest pad; Back+Start opens the pause menu.
+- `harness.zig`: test runs stepped by a script over a local socket (`RECOMP_HARNESS`), on a clock that follows the
+  ticks; `docs/notes/toolchain/test-harness.md`.
 - `host.zig`: the few OS calls std lacks (lock, clock, sleep, env), Win32 or libc.
 - `ui.zig`, `ui.cpp`: the RmlUi host for in-game menus. `settings_menu.zig` (pause menu, `src/ui/settings.rml`),
   `debug_menu.zig` and `cheats.zig` (F1, `src/ui/debug.rml`), the metrics overlay.

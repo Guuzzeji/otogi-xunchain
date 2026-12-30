@@ -12,6 +12,12 @@ extern void sub_000E983E_gen(void);  /* D3DXMatrixPerspectiveFovLH: widescreen a
 extern void sub_000167B0_gen(void);  /* game: sphere-in-frustum test, counted per call site */
 extern void sub_00016A80_gen(void);  /* game: cull planes of the stage camera: widescreen ratio, fov */
 extern void sub_00044060_gen(void);  /* game: pad read; camera speed and mouse on the right stick */
+extern void sub_000E2BB0_gen(void);  /* XAPI Sleep: the sound thread keeps step with a test's ticks */
+extern void sub_00072E60_gen(void);  /* game: is the sound thread done? polled in a loop (0x78037) */
+extern void sub_00072A50_gen(void);  /* game: stop a stream and spin until the sound thread has */
+extern void sub_000728C0_gen(void);  /* game: is a stream's voice still playing? polled in a loop (0x731DA) */
+extern void sub_0006EDF0_gen(void);  /* game: does a sound effect still play? polled in 0x6EEA0, 0x6EEF0, 0x6EF50 */
+extern void sub_0012D13B_gen(void);  /* DirectSound: is a voice off the chip yet? polled in a loop (0x12DC1F) */
 
 /* src/manual.zig: XAPI input */
 void sub_0016E924(void) {}  /* XInitDevices */

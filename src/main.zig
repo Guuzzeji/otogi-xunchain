@@ -225,6 +225,9 @@ pub fn main(init: std.process.Init) !void {
     if (!host.windows and std.c.getenv("RECOMP_EXT_VMA") == null) host.setEnv("RECOMP_EXT_VMA", "1");
     print("=== Otogi XUnchain v{s} ({s}): Otogi: Myth of Demons static recompilation ===\n", .{ build_info.version, commit });
 
+    // Before the kernel, whose clocks it replaces.
+    try @import("harness.zig").start(init.io);
+
     // Symbols up front: SymInitialize allocates, which is unsafe inside the handler.
     if (host.windows) {
         _ = SymSetOptions(0x4 | 0x2); // SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME
@@ -264,6 +267,7 @@ pub fn main(init: std.process.Init) !void {
     xbox_WatchdogStart(); // inert unless RECOMP_WATCHDOG_SECS is set
     if (host.windows) _ = CreateThread(null, 0, samplerThread, null, 0, null);
 
+    if (@import("harness.zig").on) xbox_ReserveThreadTibs();
     print("Starting game at 0x{X:0>8}, esp 0x{X:0>8}\n", .{ XBE_ENTRY, g_esp });
     xbe_entry_point();
 
@@ -278,6 +282,7 @@ pub fn main(init: std.process.Init) !void {
 // thread is stuck; this says where a thread that is busy goes.
 
 const ThreadEntry = extern struct { dwSize: u32 = @sizeOf(ThreadEntry), cntUsage: u32 = 0, th32ThreadID: u32 = 0, th32OwnerProcessID: u32 = 0, tpBasePri: i32 = 0, tpDeltaPri: i32 = 0, dwFlags: u32 = 0 };
+extern fn xbox_ReserveThreadTibs() void;
 extern "kernel32" fn CreateThread(sa: ?*anyopaque, stack: usize, start: *const fn (?*anyopaque) callconv(.winapi) u32, param: ?*anyopaque, flags: u32, tid: ?*u32) callconv(.winapi) ?w.HANDLE;
 extern "kernel32" fn CreateToolhelp32Snapshot(flags: u32, pid: u32) callconv(.winapi) w.HANDLE;
 extern "kernel32" fn Thread32First(snap: w.HANDLE, te: *ThreadEntry) callconv(.winapi) c_int;

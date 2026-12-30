@@ -30,6 +30,8 @@ const pacer = @import("pacer.zig");
 const sdl = @import("sdl");
 const input = @import("input.zig");
 const host = @import("host.zig");
+const harness = @import("harness.zig");
+const cheats = @import("cheats.zig");
 
 const arg = d3d.arg;
 const mem32 = d3d.mem32;
@@ -345,7 +347,9 @@ fn glInit() bool {
         _ = sdl.SDL_GL_SetAttribute(sdl.SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         _ = sdl.SDL_GL_SetAttribute(sdl.SDL_GL_CONTEXT_MINOR_VERSION, 0);
     }
-    const flags = sdl.SDL_WINDOW_RESIZABLE | if (host.windows) 0 else sdl.SDL_WINDOW_OPENGL;
+    // A test runs behind the user's work; RECOMP_HARNESS_SHOW=1 to watch it.
+    const hidden = harness.on and std.c.getenv("RECOMP_HARNESS_SHOW") == null;
+    const flags = sdl.SDL_WINDOW_RESIZABLE | (if (host.windows) 0 else sdl.SDL_WINDOW_OPENGL) | (if (hidden) sdl.SDL_WINDOW_HIDDEN else 0);
     window = sdl.SDL_CreateWindow("Otogi: Myth of Demons", @intCast(bbw() * scale), @intCast(480 * scale), flags) orelse return false;
     applyWindow();
     if (!(if (host.windows) angleContext() else sdlContext())) return false;
@@ -2994,7 +2998,7 @@ fn renderThread() void {
         if (remove("logs/drawlog") == 0) drawlog_frame = frame + 1;
         blitWindow(hold[1 - hold_at].fbo);
         if (frame == drawlog_frame) writeShot() catch {} else maybeShot();
-        if (last_present != 0) waitServing(due);
+        if (last_present != 0 and !harness.fast) waitServing(due);
         swapWindow();
         const now = nowMs();
         // On the vblank grid while on time, so sleep overshoot does not add up.
@@ -3206,6 +3210,8 @@ export fn sub_000F4D00() void {
     if (last_swap_end != 0) stats.work_ms = @floatCast(nowMs() - last_swap_end);
     stats.queued = .{ mem32(0x1E69A8), mem32(0x1E69AC) };
     defer last_swap_end = nowMs();
+    defer harness.tick();
+    defer cheats.tick();
     sub_000F4D00_gen();
     if (!ready()) return;
     build.stats = stats;

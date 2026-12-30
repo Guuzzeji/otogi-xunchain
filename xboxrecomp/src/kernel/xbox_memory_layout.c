@@ -1647,8 +1647,9 @@ static DWORD WINAPI nv2a_ack_thread(LPVOID param)
          * up XNet. A live clock is also just the truth -- KeTickCount ticks on
          * hardware whether or not anyone is asleep. GetTickCount() shares the
          * millisecond unit, so the rate matches. */
-        *(volatile uint32_t *)((uintptr_t)(XBOX_KERNEL_DATA_BASE + KDATA_TICK_COUNT)
-                               + g_memory_offset) = GetTickCount();
+        if (!g_xbox_virtual_ns)     /* a harness writes it as it moves its clock */
+            *(volatile uint32_t *)((uintptr_t)(XBOX_KERNEL_DATA_BASE + KDATA_TICK_COUNT)
+                                   + g_memory_offset) = GetTickCount();
 
         /* 1 ms, not Sleep(0): a yield loop held a whole core for nothing.
          * With timeBeginPeriod(1) a waiter on GET or a busy bit loses at most
@@ -3922,6 +3923,9 @@ static int g_thread_stacks_used = 0;
  * with the image's initialised thread-local data rather than zeros, and its
  * own per-thread structure behind slot 0.
  */
+static uint32_t g_tib_pool[4];
+static volatile LONG g_tib_pool_n;
+
 uint32_t xbox_AllocThreadTib(void)
 {
     /* XBOX_VA is scoped to the loader; the same arithmetic, spelled here. */
@@ -3933,7 +3937,11 @@ uint32_t xbox_AllocThreadTib(void)
         return 0;                    /* image has no TLS; nothing to copy */
 
     total = g_tls_total;
-    tib = xbox_HeapAlloc(tib_size + total + g_tls_thread_size, 16);
+    {
+        LONG n = g_tib_pool_n > 0 ? InterlockedDecrement(&g_tib_pool_n) : -1;
+        tib = n >= 0 ? g_tib_pool[n]
+                     : xbox_HeapAlloc(tib_size + total + g_tls_thread_size, 16);
+    }
     if (!tib)
         return 0;
     block       = tib + tib_size;
@@ -3951,6 +3959,17 @@ uint32_t xbox_AllocThreadTib(void)
 
     return tib;
     #undef TIB_VA
+}
+
+/* For a test harness, before the title runs: set blocks aside for the host's
+ * helper threads (timer, USB, APU), which otherwise take theirs from the heap
+ * while the title does, and shift it by a page in some runs. */
+void xbox_ReserveThreadTibs(void)
+{
+    LONG i;
+    for (i = 0; i < 4; i++)
+        g_tib_pool[i] = xbox_HeapAlloc(0x40 + g_tls_total + g_tls_thread_size, 16);
+    g_tib_pool_n = 4;
 }
 
 uint32_t xbox_AllocThreadStack(void)

@@ -223,7 +223,8 @@ static void kernel_data_init(void)
 
     /* KeTickCount (ordinal 156) - initialized to current tick count.
      * A background thread in main.c updates this every ~1ms. */
-    BRIDGE_MEM32(XBOX_KERNEL_DATA_BASE + KDATA_TICK_COUNT) = GetTickCount();
+    BRIDGE_MEM32(XBOX_KERNEL_DATA_BASE + KDATA_TICK_COUNT) =
+        g_xbox_virtual_ns ? (uint32_t)(g_xbox_virtual_ns / 1000000u) : GetTickCount();
 
     /* LaunchDataPage (ordinal 164).
      *
@@ -3259,6 +3260,10 @@ static int kernel_vblank_tick_ns(uint64_t now_ns, uint64_t *next_due_ns)
     return 1;
 }
 
+/* Set once a test harness runs the timer thread's work (xbox_HarnessTimers). */
+static volatile LONG g_timers_follow;
+static long long kernel_timer_clock_ms(void);
+
 /* RECOMP_VBLANK without the 60 Hz schedule: v0.14.0's tick, unchanged. On
  * the timer thread's plain 10 ms loop, so about every 20 ms. */
 static void kernel_vblank_tick(void)
@@ -3269,8 +3274,8 @@ static void kernel_vblank_tick(void)
     if (kernel_vblank_mode() != XBOX_VBLANK_TICK)
         return;
 
-    now = (long long)GetTickCount64();
-    if (now < next_ms)
+    now = kernel_timer_clock_ms();
+    if (now < next_ms && next_ms - now <= 16)  /* further off: set on the host's clock, before a harness */
         return;
     next_ms = now + 16;                       /* ~60 Hz */
     /* The rate it really runs at (the 10 ms Sleep makes it nearer 50 Hz),
@@ -3624,6 +3629,8 @@ static int kernel_timer_paced(void)
  * that fires them reads. */
 static long long kernel_timer_clock_ms(void)
 {
+    if (g_timers_follow)
+        return (long long)(g_xbox_virtual_ns / 1000000u);
     return kernel_timer_paced() ? kernel_clock_ms()
                                 : (long long)GetTickCount64();
 }
@@ -3737,6 +3744,34 @@ static void kernel_timer_loop_ns(void)
     }
 }
 
+/* The plain loop's pass is running, or a harness took it over for good. */
+static volatile LONG g_timer_pass;
+
+/* The timer thread's work, for a test harness, on the guest thread that has just
+ * moved the harness's clock: the interrupts then fall at the same point of every
+ * run. The first call takes over from the thread, which boot needs. */
+void xbox_HarnessTimers(void)
+{
+    CallbackRegs saved;
+    long long due;
+    int ran, i;
+
+    if (kernel_timer_paced())
+        return;
+    if (!g_timers_follow) {
+        while (InterlockedCompareExchange(&g_timer_pass, 1, 0))
+            Sleep(0);
+        g_timers_follow = 1;
+        for (i = 0; i < XBOX_MAX_TIMERS; i++)   /* they were due by the host's clock */
+            g_timers[i].due_ms = kernel_timer_clock_ms() + g_timers[i].period_ms;
+    }
+    callback_regs_save(&saved);
+    kernel_vblank_tick();
+    kernel_drain_dpcs(&ran);
+    kernel_fire_timers(kernel_timer_clock_ms(), &due);
+    callback_regs_restore(&saved, 0);
+}
+
 static DWORD WINAPI kernel_timer_thread(LPVOID unused)
 {
     int slot = xbox_worker_stack_alloc();
@@ -3773,9 +3808,12 @@ static DWORD WINAPI kernel_timer_thread(LPVOID unused)
             int ran;
 
             Sleep(10);
+            if (InterlockedCompareExchange(&g_timer_pass, 1, 0))
+                continue;          /* a harness's work now */
             kernel_vblank_tick();  /* the GPU's frame clock */
             kernel_drain_dpcs(&ran);
             kernel_fire_timers(kernel_timer_clock_ms(), &timer_due);
+            InterlockedExchange(&g_timer_pass, 0);
         }
     }
 
@@ -7720,7 +7758,7 @@ static void bridge_MmGlobalData(void)
 static void bridge_KeInterruptTime(void)
 {
     /* Refresh the 100ns-since-boot counter before handing out the pointer. */
-    ULONGLONG t = (ULONGLONG)GetTickCount64() * 10000ull;
+    ULONGLONG t = g_xbox_virtual_ns ? g_xbox_virtual_ns / 100u : (ULONGLONG)GetTickCount64() * 10000ull;
     BRIDGE_MEM32(XBOX_KERNEL_DATA_BASE + KDATA_INTERRUPT_TIME + 0) = (uint32_t)t;
     BRIDGE_MEM32(XBOX_KERNEL_DATA_BASE + KDATA_INTERRUPT_TIME + 4) = (uint32_t)(t >> 32);
     g_eax = XBOX_KERNEL_DATA_BASE + KDATA_INTERRUPT_TIME;
@@ -7732,6 +7770,12 @@ static void bridge_KeSystemTime(void)
     /* Refresh the 100ns-since-1601 clock before handing out the pointer. */
     FILETIME ft;
     GetSystemTimeAsFileTime(&ft);
+    if (g_xbox_virtual_ns) {
+        LARGE_INTEGER v;
+        xbox_KeQuerySystemTime(&v);
+        ft.dwLowDateTime = v.LowPart;
+        ft.dwHighDateTime = (DWORD)v.HighPart;
+    }
     BRIDGE_MEM32(XBOX_KERNEL_DATA_BASE + KDATA_SYSTEM_TIME + 0) = ft.dwLowDateTime;
     BRIDGE_MEM32(XBOX_KERNEL_DATA_BASE + KDATA_SYSTEM_TIME + 4) = ft.dwHighDateTime;
     g_eax = XBOX_KERNEL_DATA_BASE + KDATA_SYSTEM_TIME;

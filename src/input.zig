@@ -166,7 +166,7 @@ fn read(g: *sdl.SDL_Gamepad) pad.Pad {
 /// Read the pads and send them the rumble (render thread, after the events).
 pub fn poll(window: ?*sdl.SDL_Window, menu_open: bool) void {
     if (!bound) rebind();
-    const grab = !menu_open and !settings_menu.open and if (std.c.getenv("RECOMP_MOUSE_CAMERA")) |e| e[0] != '0' else true;
+    const grab = !@import("harness.zig").on and !menu_open and !settings_menu.open and if (std.c.getenv("RECOMP_MOUSE_CAMERA")) |e| e[0] != '0' else true;
     if (grab != captured) {
         captured = grab;
         const ok = sdl.SDL_SetWindowRelativeMouseMode(window, grab);
