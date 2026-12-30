@@ -28,6 +28,7 @@ Other launchers install, build, start and update Otogi through `recomplauncher.j
 - With `RECOMPLAUNCHER` set there is no self-update (`no_update`) and no copy of the launcher in the install folder
   (`installSelf`), so the pause menu has no "Quit to launcher". With `RECOMPLAUNCHER_DATA`, saves are in `<data>/saves`
   (`src/main.zig` and `saveDir`), and the window, opened without setup, uses `<data>/Otogi`.
+  `saves` in the JSON names only `UDATA`: beside it are 4.9 GB of sparse `Partition*.img` files a backup would copy.
 - Which release file a launcher takes is by name: a `.zip` with `windows` and `x64` beats the bare `.exe`, and an
   AppImage beats a tarball (`src-tauri/src/assets.rs` in RecompLauncher).
 - AppImage: a pinned static runtime (type2-runtime 20251108) with a zstd squashfs after it. Launchers unpack it and

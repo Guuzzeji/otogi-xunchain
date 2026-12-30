@@ -74,7 +74,7 @@ Already use [RecompLauncher](https://recomplauncher.com) or [Quiver](https://qui
 2. Pick your `.iso`, or the folder with your disc's files, when it asks for your copy of the game. The build takes about 10 minutes.
 3. Press Play: the game starts directly. The main settings are on the game's page, and all of them are in the pause menu.
 
-Your saves are then kept inside the launcher's folder for the game, in `recompdata/saves`. To bring saves you already have, close the game and copy what is in `%LOCALAPPDATA%\Otogi` (on Linux `~/.local/share/Otogi`) into it.
+Your saves are then kept inside the launcher's folder for the game, in `recompdata/saves`. To bring saves you already have, start the game there once, close it, and copy the `UDATA` folder from `%LOCALAPPDATA%\Otogi` (on Linux `~/.local/share/Otogi`) into it.
 
 ### Linux and Steam Deck
 

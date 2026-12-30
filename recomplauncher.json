@@ -24,10 +24,10 @@
     "args": ["--play", "{data}/Otogi"],
     "opens": "game"
   },
-  "saves": ["{data}/saves"],
+  "saves": ["{data}/saves/UDATA"],
   "folders": {
     "game": [{ "path": "{data}/Otogi" }],
-    "saves": [{ "path": "{data}/saves" }],
+    "saves": [{ "path": "{data}/saves/UDATA" }],
     "logs": [{ "path": "{data}/Otogi" }]
   },
   "system": {
