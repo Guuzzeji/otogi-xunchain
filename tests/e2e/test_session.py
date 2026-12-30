@@ -95,7 +95,7 @@ def test_mcp_server():
             assert {t.name for t in (await c.list_tools()).tools} >= {"start", "step", "record", "replay", "save_scenario"}
             assert "call start" in (await call("state", error=True)).content[0].text
             assert "Bamboo Thicket" in (await call("start", error=True, level="m000")).content[0].text
-            first = json.loads((await call("start", level=LEVEL)).content[0].text)
+            first = json.loads((await call("start", level=LEVEL, wav=True)).content[0].text)
             assert first["level"] == LEVEL and first["action"] == 0
             after = json.loads((await call("step", inputs="30 lup, 4 b")).content[0].text)
             assert after["tick"] == first["tick"] + 34 and after["action"] != 0
@@ -104,6 +104,8 @@ def test_mcp_server():
             assert "tick" in (await call("screenshot")).content[0].text
             assert json.loads((await call("metrics")).content[0].text)["draws"] > 0
             await call("record", error=True, ticks=100)
+            sound = json.loads((await call("heard", seconds=5)).content[0].text)
+            assert len(sound["loudness"]) >= 5 and max(sound["loudness"]) > 300 and "noise" not in str(sound["faults"])
             shown = [json.loads(c.text) for c in (await call("key", name="f10")).content]
             assert {"b-resume", "b-settings"} <= {e["id"] for e in shown}
             await call("click", what="Settings")

@@ -16,6 +16,9 @@ Call levels by their names (Forbidden Mansion), never by number.
 | Did my change break play? | `python tests/e2e/run.py` (builds, all scenarios, Windows and WSL; `--only windows`, `-k pause`) |
 | Does a level still load, play and repeat? | `python tests/e2e/levels.py --level "Red Sea"` (none: all 29) |
 | Does anything in view go missing at the edges? | `python tests/e2e/sweep.py --level "Red Sea"` (none: all 29; `--set fov=1.4`) |
+| Is a change slower? | `python tests/e2e/perf.py bench --against logs/e2e/build-before` (1.5 minutes, nothing else running) |
+| Where is the game slow? | `python tests/e2e/perf.py tour`, or `map logs/frames.csv` of a play with `frame_log = 1` |
+| Is a recording silent, or noise? | `python tests/e2e/sound.py <audio.wav>`; in the tools, `start(wav=True)` and `heard()` |
 | Look at a bug, or find one | the `otogi` MCP tools, below |
 | Someone to do that apart | the `game-tester` agent: give it the symptom, the level, and the build |
 
@@ -57,7 +60,10 @@ before that. `levels.py` and pytest alone need `OTOGI_EXE=logs/e2e/build/bin/oto
 - **"not as approved".** A menu transition differs from the run kept in `logs/e2e/approved` (this PC only, made by the
   first run). Compare its `.png` with the `.now.png` beside it. If the new look is meant, run with `OTOGI_APPROVE=1`.
 - **"known bugs"** in `run.py`'s last line are tests marked `xfail`: open bugs. Once fixed they fail: take the mark off.
-- `metrics` is one frame's cost on this PC: compare it only with other runs on this PC with nothing else running.
+- `metrics` is one frame's cost on this PC: compare it only with other runs on this PC with nothing else running. To
+  say something is slower, use `perf.py bench`.
+- **Only in real time?** Sound that breaks up, frame rates that do not come back: `Game(real=True)` in Python plays on the
+  PC's clock (`tests/e2e/test_interruptions.py`). Such runs do not repeat.
 
 ## A scenario worth keeping
 

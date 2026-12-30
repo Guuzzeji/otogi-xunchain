@@ -10,7 +10,7 @@ from pydantic import Field
 
 from menus import KEYS, ours
 from otogi import LEVELS, ROOT, GameDied, strip
-import world
+import sound, world
 from session import BUILD, MAX_TICKS, Session, check_held, parse_inputs, save
 
 NAME = f"mcp-{os.getpid()}"  # its folder in logs/e2e: agents at the same time do not meet
@@ -137,6 +137,17 @@ def metrics() -> dict:
     if not game().how["pictures"]:
         raise ToolError("this session draws nothing: start with pictures=True")
     return game().g.metrics()
+
+
+@tool
+def heard(seconds: Annotated[int, Field(ge=1, le=60)] = 10) -> dict:
+    """The last seconds of sound, judged: loudness of each (0 to 32767), roughness (music and voices under 0.2, noise
+    about 0.5) and faults: silence of 3 s and more, noise. Needs start(wav=True). Loading screens are silent."""
+    g = game()
+    if not g.how["wav"]:
+        raise ToolError("nothing is recorded: start with wav=True")
+    each = sound.heard(OUT / "audio.wav", max(0, sound.recorded(g.g) - seconds - 1))
+    return dict(loudness=[round(l) for l, _ in each], roughness=[round(r, 3) for _, r in each], faults=sound.faults(each))
 
 
 @tool

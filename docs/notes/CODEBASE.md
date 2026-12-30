@@ -22,7 +22,8 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
 - `seeds/manual.h`: which guest functions the host replaces or wraps; the lifter reads it (`--exclude-manual`).
 - `settings.ini`: the template the launcher installs, one comment block per setting.
 - `src/`: the game's host. `setup/`: the launcher. `docs/`: these notes and the screenshots.
-- `tests/e2e/`: Python scripts that play the game through the harness (local only: they need the disc's files).
+- `tests/e2e/`: Python scripts that play the game through the harness (local only: they need the disc's files);
+  `perf.py` there measures and maps what frames cost (`docs/notes/toolchain/performance-tests.md`).
   `run.py` builds and runs the scenarios on Windows and in WSL; `mcp_server.py` lets an agent play (`.mcp.json`).
 - `.github/`: CI and the nightly pre-release (`ci.yml`), the PR check (`pr.yml`), the release (`release.yml`), `check-baseline.sh`.
 - `.claude/skills/`: `clean-up`, `game-testing`, `notes`, `readme`, `ux-review`, `vm-testing`. `.claude/agents/`: `game-tester`.

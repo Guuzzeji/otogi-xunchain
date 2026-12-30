@@ -198,7 +198,7 @@ export fn sub_001466A8() void {
     const harness = @import("harness.zig");
     const status = arg(3);
     sub_001466A8_gen();
-    if (harness.on and mem32(status).* == 0) harness.spin();
+    if (harness.stepped and mem32(status).* == 0) harness.spin();
 }
 
 /// XAPI Sleep(ms), stdcall. The sound streamer (0x72DA0, the game's only other
@@ -206,7 +206,7 @@ export fn sub_001466A8() void {
 extern fn sub_000E2BB0_gen() void;
 export fn sub_000E2BB0() void {
     const harness = @import("harness.zig");
-    if (!harness.on) return sub_000E2BB0_gen();
+    if (!harness.stepped) return sub_000E2BB0_gen();
     switch (mem32(g_esp).*) {
         0x72E2C => harness.soundWait(),
         0xC82C6, 0x1463F5 => harness.spin(), // the trailer: its first picture, its end
@@ -221,7 +221,7 @@ extern fn sub_00072E60_gen() void;
 export fn sub_00072E60() void {
     const harness = @import("harness.zig");
     sub_00072E60_gen();
-    if (harness.on and g_eax == 0) harness.spin();
+    if (harness.stepped and g_eax == 0) harness.spin();
 }
 
 /// Stop a stream (this* in ecx): command 3 at +0x1EC, then spins until the sound
@@ -231,7 +231,7 @@ extern fn sub_00072A50_gen() void;
 export fn sub_00072A50() void {
     const harness = @import("harness.zig");
     const s = g_ecx;
-    if (!harness.on or mem32(s + 0x250).* == 0) return sub_00072A50_gen();
+    if (!harness.stepped or mem32(s + 0x250).* == 0) return sub_00072A50_gen();
     mem32(s + 0x1EC).* = 3;
     while (mem32(s + 0x1E8).* != 5 or mem32(s + 0x1EC).* != 0) harness.spin();
     ret(1, 0);

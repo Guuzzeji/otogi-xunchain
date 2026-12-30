@@ -2415,6 +2415,9 @@ const Frame = struct {
     resolved: usize = 0, // ops frameResolve has done
     stats: Stats = .{},
     eye: [3]f32 = .{ 0, 0, 0 },
+    player: [3]f32 = .{ 0, 0, 0 },
+    yaw: f32 = 0, // the camera's
+    level: i32 = -1,
     id: u32 = 0, // under a test harness, the tick it shows
     shots: u32 = 0, // pictures of it to write (harness.shots)
 
@@ -3040,6 +3043,7 @@ fn renderThread() void {
             while (next < due - slot * 0.5) : (next = @max(shown_at + slot, nowMs() + fr_pass_ms)) {
                 serveSync();
                 const t0 = nowMs();
+                if (harness.on) host.sleepMs(@atomicRmw(u32, &harness.slow_pass, .Xchg, 0, .monotonic));
                 blitFbo(hold[hold_at].fbo, fbo);
                 frameReplay(fr_prev, cur, 0, cur.ops.items.len, @floatCast((next - last_present) / period));
                 sync_have = 0;
@@ -3072,6 +3076,7 @@ fn renderThread() void {
         const now = nowMs();
         // On the vblank grid while on time, so sleep overshoot does not add up.
         last_present = if (now - due < period) due else now;
+        frameLog(cur);
         frameStats(cur);
         @atomicStore(u32, &drawn, cur.id, .release);
         if (frame % 256 == 0) meshSweep();
@@ -3092,6 +3097,45 @@ fn renderThread() void {
 }
 
 extern fn mcpx_apu_host_pause(paused: c_int) void; // xboxrecomp/src/apu/apu_core.c
+
+/// RECOMP_FRAME_LOG=1 (settings.ini: frame_log = 1): what every game frame cost and where the
+/// player and the camera were, a line each, for tests/e2e/perf.py to map. Before frameStats.
+fn frameLog(f: *const Frame) void {
+    const log = struct {
+        var file: ?*std.c.FILE = null;
+        var tried = false;
+        var at: f64 = 0;
+    };
+    if (!log.tried) {
+        log.tried = true;
+        if (std.c.getenv("RECOMP_FRAME_LOG")) |e| if (e[0] != '0') {
+            host.mkdir("logs");
+            log.file = std.c.fopen("logs/frames.csv", "w");
+            csv(log.file, "frame,level,x,y,z,eye_x,eye_y,eye_z,yaw,game_ms,render_ms,total_ms,longest_gap_ms,shown,draws,uploads\n", .{});
+        };
+    }
+    if (log.file == null) return;
+    const now = nowMs();
+    defer log.at = now;
+    if (log.at == 0) return;
+    csv(log.file, "{d},{d},{d:.0},{d:.0},{d:.0},{d:.0},{d:.0},{d:.0},{d:.3},{d:.2},{d:.2},{d:.2},{d:.2},{d},{d},{d}\n", .{
+        f.id,           f.level,          f.player[0], f.player[1], f.player[2],     f.eye[0],        f.eye[1], f.eye[2], f.yaw,
+        f.stats.work_ms, rstats.render_ms, now - log.at, frame_gap,   shown - frame_shown, f.stats.draws, rstats.uploads,
+    });
+    frame_gap = 0;
+    frame_shown = shown;
+}
+var frame_gap: f64 = 0; // longest time between shown frames since the last line
+var frame_shown: u32 = 0;
+
+fn csv(file: ?*std.c.FILE, comptime fmt: []const u8, args: anytype) void {
+    var buf: [256]u8 = undefined;
+    const line = std.fmt.bufPrint(&buf, fmt, args) catch return;
+    if (file) |o| _ = std.c.fwrite(line.ptr, 1, line.len, o);
+    // Whole at every end of the game, a kill too.
+    if (file) |o| _ = fflush(o);
+}
+extern "c" fn fflush(*std.c.FILE) c_int;
 
 /// `last` for the debug menu, and RECOMP_FPS=1: game frames and shown frames
 /// per second, guest work per frame (and the part inside draw()), draws per
@@ -3163,7 +3207,10 @@ fn swapWindow() void {
     swapBuffers();
     shown += 1;
     const now = nowMs();
-    if (swap_at != 0) swap_gap = @max(swap_gap, now - swap_at);
+    if (swap_at != 0) {
+        swap_gap = @max(swap_gap, now - swap_at);
+        frame_gap = @max(frame_gap, now - swap_at);
+    }
     swap_at = now;
     pumpEvents();
 }
@@ -3313,6 +3360,10 @@ export fn sub_000F4D00() void {
     build.shots = harness.shots;
     stats = .{};
     build.eye = .{ d3d.memf(0x1386AB4), d3d.memf(0x1386AB8), d3d.memf(0x1386ABC) };
+    build.yaw = d3d.memf(0x1386AC4);
+    build.player = .{ d3d.memf(0x13C9210), d3d.memf(0x13C9214), d3d.memf(0x13C9218) };
+    // -1 outside a level (cheats.zig, tests/e2e/otogi.py live()).
+    build.level = if (mem32(0x13D8BB0) != 0 and mem32(0x1D80EC) == 0xFFFFFFFF) @bitCast(mem32(0x2F5788)) else -1;
     gframe += 1;
     // The frame goes to the render thread once it has shown the one before
     // (that wait is the 30 Hz pacing); the one before that comes back to fill.

@@ -2,7 +2,9 @@
 //! RECOMP_HARNESS=<port>: the game then connects to that port on 127.0.0.1 (the
 //! script listens, so the game never opens a port) and, at the end of every
 //! Swap, on the game thread, does what it is told until the next step.
-//! The guest's clocks follow the tick count, not the PC's (g_xbox_virtual_ns).
+//! The guest's clocks follow the tick count, not the PC's (g_xbox_virtual_ns), unless
+//! RECOMP_HARNESS_REAL=1: then clocks, threads and locks are as a player has them, and no two
+//! runs are quite the same. For what only goes wrong in real time.
 //!
 //! A request is op u8, a u32, b u32 (little endian), then its bytes:
 //!   'S' step a ticks holding the 18-byte pad that follows -> a hashes (u64)
@@ -23,10 +25,13 @@
 //!   'Y' a mouse click at a, b in the window
 //!   'G' the 18-byte pad that follows, as from a plugged-in pad: only for our menus
 //!   'U' -> u32 length, text: what our menus show (ui.cpp ui_dump); a = 1 also writes logs/menu.bmp
-//!       These four also work while F10 holds the game; 'S' then waits for ever.
+//!   'L' the window loses (a = 0) or gets (1) the keyboard focus
+//!       These five also work while F10 holds the game; 'S' then waits for ever.
 //!   'V' a: the game's test of what is in view takes the view for a / 1000 radians high (0: as always)
-//!   'M' -> the last drawn frame's cost: f32 game ms, f32 render ms, u32 draws, u32 uploads
-//! 'W', 'H', 'N', 'F', 'C', 'V', 'K', 'Y' and 'G' answer one zero byte. The connection closing ends the game.
+//!   'D' the next in-between picture takes a milliseconds longer to draw, as when a shader compiles
+//!   'M' -> the last drawn frame's cost: f32 game ms, f32 render ms, u32 draws, u32 uploads,
+//!       u32 frames shown so far, the in-between ones too
+//! 'W', 'H', 'N', 'F', 'C', 'V', 'D', 'K', 'Y', 'L' and 'G' answer one zero byte. The connection closing ends the game.
 const std = @import("std");
 const d3d = @import("d3d.zig");
 const host = @import("host.zig");
@@ -38,10 +43,12 @@ const tick_ns = 1_000_000_000 / 30;
 const Range = struct { at: u32, len: u32 };
 
 pub var on = false;
+pub var stepped = false; // on, and the clock is the tick count
 pub var period_ms: f64 = 0; // a tick's length on the PC's clock
 pub var swap_from: u32 = 0; // which menu or loop drew the frame
 pub var shots: u32 = 0; // pictures to write of each tick
 pub var cull_fov: f32 = 0; // 'V': not 0: the height, in radians, of what the game takes for the view
+pub var slow_pass: u32 = 0; // 'D': milliseconds
 pub var no_pictures = false; // RECOMP_HARNESS_BLIND=1: no window, nothing drawn
 /// What the game's pad reads (XINPUT_GAMEPAD), as a host pad would give it.
 pub var pad: [18]u8 = @splat(0);
@@ -122,11 +129,14 @@ pub fn start(the_io: std.Io) !void {
     stream = try addr.connect(io, .{ .mode = .stream });
     reader = .init(stream, io, &rbuf);
     writer = .init(stream, io, &wbuf);
-    // The game's threads take turns here, so the lock that keeps DirectSound's apart has nothing
-    // to do; and with it on the toolkit runs vblanks and timers on the PC's clock.
-    host.setEnv("RECOMP_DISPATCH_GATE", "0");
-    g_xbox_virtual_ns = 1_000_000_000;
     on = true;
+    stepped = std.c.getenv("RECOMP_HARNESS_REAL") == null;
+    if (stepped) {
+        // The game's threads take turns here, so the lock that keeps DirectSound's apart has nothing
+        // to do; and with it on the toolkit runs vblanks and timers on the PC's clock.
+        host.setEnv("RECOMP_DISPATCH_GATE", "0");
+        g_xbox_virtual_ns = 1_000_000_000;
+    }
     no_pictures = std.c.getenv("RECOMP_HARNESS_BLIND") != null;
     std.debug.print("[HARNESS] on, port {s}\n", .{port});
 }
@@ -134,8 +144,10 @@ pub fn start(the_io: std.Io) !void {
 /// The end of a Swap (game thread).
 pub fn tick() void {
     if (!on) return;
-    chip(tick_ns / 2); // two halves: a vblank in each
-    advance(tick_ns - tick_ns / 2);
+    if (stepped) {
+        chip(tick_ns / 2); // two halves: a vblank in each
+        advance(tick_ns - tick_ns / 2);
+    }
     if (left != 0) {
         var h: std.hash.XxHash3 = .init(0);
         for (ranges[0..range_n]) |r| h.update(d3d.ptr(r.at)[0..r.len]);
@@ -187,7 +199,7 @@ fn advance(ns: u64) void {
 /// The game (either thread; they never run at once here) waits for the chip within
 /// a tick: run it one EP period, 256 samples.
 pub fn chipPoll() void {
-    if (on and !in_chip) chip(5_334_000); // in_chip: asked from the chip's own interrupt
+    if (stepped and !in_chip) chip(5_334_000); // in_chip: asked from the chip's own interrupt
 }
 var in_chip = false;
 
@@ -248,6 +260,7 @@ fn serve() !void {
         },
         'N' => srand(a),
         'V' => cull_fov = @as(f32, @floatFromInt(a)) / 1000,
+        'D' => @atomicStore(u32, &slow_pass, a, .monotonic),
         'F' => period_ms = @as(f64, @floatFromInt(a)) / 1000,
         'C' => {
             gl_hle.finishDrawing();
@@ -260,10 +273,10 @@ fn serve() !void {
         'M' => {
             gl_hle.finishDrawing();
             const s = gl_hle.last;
-            for ([_]u32{ @bitCast(s.work_ms), @bitCast(s.render_ms), s.draws, s.uploads }) |v| try w.writeInt(u32, v, .little);
+            for ([_]u32{ @bitCast(s.work_ms), @bitCast(s.render_ms), s.draws, s.uploads, gl_hle.shown }) |v| try w.writeInt(u32, v, .little);
             return;
         },
-        'K', 'Y', 'G' => {
+        'K', 'Y', 'L', 'G' => {
             if (op == 'K') keys = true;
             if (op == 'G') {
                 menu_pad = @as([18]u8, @splat(0));
@@ -310,6 +323,10 @@ pub fn menusAsked() bool {
             e.key.scancode = @intCast(ask.a);
             e.key.key = sdl.SDL_GetKeyFromScancode(@intCast(ask.a), 0, false);
             e.key.down = ask.b != 0;
+            _ = sdl.SDL_PushEvent(&e);
+        },
+        'L' => {
+            e.type = if (ask.a != 0) sdl.SDL_EVENT_WINDOW_FOCUS_GAINED else sdl.SDL_EVENT_WINDOW_FOCUS_LOST;
             _ = sdl.SDL_PushEvent(&e);
         },
         'Y' => {

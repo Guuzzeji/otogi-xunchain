@@ -7,6 +7,10 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ## [Unreleased]
 
+### Added
+- `frame_log = 1` in `settings.ini` writes what every frame costs, and where you were, to `logs\frames.csv`. Send it with a
+  report about slow spots.
+
 ### Fixed
 - Stage music could go silent, or music and effects could turn into loud noise, in the middle of a stage and stay
   that way until the next stage (issue #59, reported on a Steam Deck, and most likely the same fault as #41).

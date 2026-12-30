@@ -18,10 +18,12 @@ own disc files; nothing of it is in CI, which has no disc.
   `tests/e2e/run.py` (build and run them on Windows and in WSL), `tests/e2e/session.py` (a play session that is kept,
   replayed and saved as a test), `tests/e2e/mcp_server.py` (the same for an agent; `.mcp.json` starts it),
   `tests/e2e/test_session.py`; menus: `menus.py`, `animation.py`, `test_menus.py`, `test_our_menus.py`,
-  `test_menu_animation.py` (same folder); placing things: `world.py`, `sweep.py`, `test_world.py`. How to use it all: `.claude/skills/game-testing/SKILL.md`; the agent:
+  `test_menu_animation.py` (same folder); placing things: `world.py`, `sweep.py`, `test_world.py`; sound: `sound.py`,
+  `test_sound.py`; `test_interruptions.py`, `test_past_bugs.py`; speed: `performance-tests.md`. How to use it all: `.claude/skills/game-testing/SKILL.md`; the agent:
   `.claude/agents/game-tester.md`.
 - Env: `RECOMP_HARNESS`, `RECOMP_HARNESS_SHOW=1` (show the window), `RECOMP_HARNESS_BLIND=1` (no window, nothing
-  drawn), `RECOMP_HARNESS_SIZE=1280x800` (the window), `OTOGI_EXE` (which build the client runs), `OTOGI_APPROVE=1`
+  drawn), `RECOMP_HARNESS_SIZE=1280x800` (the window), `RECOMP_HARNESS_REAL=1` (the PC's clock, below),
+  `RECOMP_AUDIO_MUTE=1` (XAudio2 at its pace, unheard), `OTOGI_EXE` (which build the client runs), `OTOGI_APPROVE=1`
   (take today's menu animations as the approved ones).
 
 ## Use
@@ -140,6 +142,37 @@ start and above every enemy, in every level:
 No audio device is opened under the harness, so runs are silent. `Game(wav=True)` records what would have played
 through the toolkit's `RECOMP_AUDIO_WAV` tap, from the first tick. Movies are off (`RECOMP_NO_MOVIE`).
 
+`sound.py` judges a recording second by second: silence of 3 s and more, noise (more than 0.35 of the samples change sign;
+music and voices stay under 0.15 in Forbidden Mansion), and `music(g)`: pieces of the level's streams read from the disc, some 3 a
+second there. Holding the two streams (`0x1318944`, `0x1318BAC`, state at `+0x1E8`: 2 plays, 3 held) brings it under 1
+and the check sees silence. Command 3 at `+0x1EC` from outside hangs the game: it waits for a stop that never comes.
+
+## The PC's clock
+`Game(real=True)` leaves clocks, threads and the DISPATCH gate as a player has them; only the pad, the memory and the
+steps are the script's. For faults that need real time: #59 comes from two threads side by side, and in stepped runs
+they take turns, so it cannot happen there. Two such runs differ. Stepped runs keep the gate off
+(`../core-game/dispatch-gate-default.md`): with it on the toolkit runs vblanks and timers on the PC's clock and they would not
+repeat. `g.speed(0)` until the player stands makes it ready in 6 s. It stays silent: XAudio2 is muted, SDL gets its driver to nowhere.
+
+## Interruptions and past bugs
+2026-12-30. Each test was run against a build with its fix taken out, and fails there:
+
+| Test | Without the fix |
+|---|---|
+| one slow picture (#15, #1): `g.slow_pass(300)`, at 60 fps | 1.00 picture a tick for good, not 2 |
+| F10 four times, another resolution each time: sound stops and comes back | the sound plays on (1 s recorded in 1 s) |
+| path in Forbidden Mansion (#14) | an edge of dirt: 5.4 against 0.9 |
+| the Crimson King's mane in Palace of Gold's opening (#14, #41) | 0 red pixels against 3,388 |
+| the falls in The Green Cave's opening (#42) | 13 from row to row, 33 across: stripes |
+| dash attack at scale 2, d3d11 (#41) | 7.8 ms to draw, 1.3 standing |
+
+- Also played: the game's own pause and looking at another window (the key held then does not stay down), four times each. No
+  known bug is behind those two, so they have not been seen to fail.
+- Music stopping by itself (#41, #59) is rare and random (3 of 8 runs of 200 s on Linux before the gate), so
+  `test_music_plays_on` cannot tell a build without the gate; it was seen to fail only with the streams held.
+- With F10 open a step would wait for ever, but the first frame after it opens is still handed over, and only at that one
+  do the game and its sound stop: `g.held_frame()`.
+
 ## Addresses
 - `0x13C9210`: the player's x, y (up), z, 3 floats. `0x13D3518`: what they are doing: 0 stands, 8 light attack.
 - Health refills by itself, slowly: 1500 to 1683 in some 160 ticks.
@@ -179,6 +212,11 @@ the same time, up to 6 games each; all 29 levels again on Windows. The known bug
 
 2026-12-30, with `test_world.py` and the ripple fixed: Windows 46 passed (82 s), WSL 45 and 1 skipped (152 s), no known bugs; all 29
 levels again on Windows. The title's approved pictures were made anew, as the ripple after Start changed.
+
+2026-12-30, merged with main (the DISPATCH gate, the bottom row and the right column) and with the sound, interruption, past bug and
+speed tests: Windows 60 passed (115 s), WSL 59 and 1 skipped (196 s), at the same time. The approved pages between stages were made
+anew on both: main's bottom row fix stretches the lower band by a pixel (only rows below 352 differ).
+All 29 levels again on Windows, and the sweep as before: 27 clean, the same 1 and 3 views in Mountain Gates and Untamed Winds.
 
 ### The agent, on a known bug
 2026-12-30, Windows: `game-tester` got a player's words ("things at the edges vanish in widescreen") and a build without
@@ -234,6 +272,7 @@ A Chilled Moon (5). In Ethereal Palace none of seven inputs lived; the longest w
   inside a tick.
 - The MCP server was only run on Windows: WSL's Python has no `mcp`, so its test is skipped there. The session layer
   under it is tested on both.
-- Not played by hand on Windows without the harness since these changes.
+- Not played by hand without the harness since these changes. Started that way on Windows (2026-12-30, muted, `RECOMP_PAD_SCRIPT`): title and
+  menus for 26 s, 144 pictures a second on a 144 Hz screen, DISPATCH gate on, no error.
 - `seeds/manual.h` gained seven functions, so a checkout needs a re-lift
   (`../core-game/relift-after-manual-header.md`).

@@ -38,10 +38,11 @@ class GameDied(Exception):
 
 
 class Game:
-    def __init__(self, name="run", exe=None, saves=None, speed=0, show=False, pictures=True, wav=False, timeout=120, env=None):
+    def __init__(self, name="run", exe=None, saves=None, speed=0, show=False, pictures=True, wav=False, real=False, timeout=120, env=None):
         """Hidden unless show=True. speed: see speed(). pictures=False draws nothing, for
         gameplay checks: the fastest. Always silent. wav=True records what would have played to <dir>/audio.wav
-        (48 kHz stereo, about 1,600 samples a tick from the first tick)."""
+        (48 kHz stereo, about 1,600 samples a tick from the first tick). real=True plays on the PC's clock with
+        threads and locks as a player has them: for what only goes wrong in real time; two such runs differ."""
         self.dir = ROOT / "logs" / "e2e" / name
         self.dir.mkdir(parents=True, exist_ok=True)
         (self.dir / "logs").mkdir(exist_ok=True)
@@ -58,6 +59,10 @@ class Game:
         e = {k: v for k, v in os.environ.items() if not k.startswith("RECOMP_")}
         e.update(LOCALAPPDATA=str(home), XDG_DATA_HOME=str(home), RECOMP_FRAMERATE="30", RECOMP_VSYNC="0",
                  RECOMP_WINDOW="0", RECOMP_SCALE="1", RECOMP_NO_MOVIE="1")
+        if real:
+            # The sound card runs, at its real pace, and nobody hears it: XAudio2 muted, or SDL's driver to nowhere.
+            e |= {"RECOMP_HARNESS_REAL": "1", "RECOMP_AUDIO_MUTE": "1", "SDL_AUDIO_DRIVER": "dummy"}
+            speed = 1
         if show:
             e["RECOMP_HARNESS_SHOW"] = "1"
         if not pictures:
@@ -136,6 +141,12 @@ class Game:
         self.ticks += ticks
         return out
 
+    def held_frame(self):
+        """With F10 just opened: the one frame the game still hands over, at which a player's game and its sound
+        stop. Another would wait until F10 is closed."""
+        self._ask("S", 1, 0, pad_bytes(), 8)
+        self.ticks += 1
+
     def run_until(self, when, ticks=600, held=""):
         """Step until when(self) is true, `ticks` at most; how many it took."""
         for n in range(ticks + 1):
@@ -171,8 +182,8 @@ class Game:
         return strip(self.record(1), path, cols=1, shrink=1, label=False)
 
     def metrics(self):
-        """What the last frame cost on this PC."""
-        return dict(zip(("game_ms", "render_ms", "draws", "uploads"), struct.unpack("<ffII", self._ask("M", answer=16))))
+        """What the last frame cost on this PC. shown: pictures shown so far, those between two ticks too."""
+        return dict(zip(("game_ms", "render_ms", "draws", "uploads", "shown"), struct.unpack("<ffIII", self._ask("M", answer=20))))
 
     def state(self):
         return dict(tick=self.ticks, level=next((n for n, i in LEVELS.items() if i == self.u32(LEVEL)), None),
@@ -203,6 +214,14 @@ class Game:
     def click(self, x, y):
         """The left mouse button, at a point of the window: for our own menus."""
         self._drawn("Y", x, y)
+
+    def focus(self, on):
+        """The window loses or gets the keyboard, as when the player looks at another one."""
+        self._drawn("L", on)
+
+    def slow_pass(self, ms):
+        """The next picture between two ticks takes this much longer to draw, as when a shader compiles."""
+        self._ask("D", ms)
 
     def menu_pad(self, held=""):
         """What a plugged-in pad reads, for our own menus only."""
