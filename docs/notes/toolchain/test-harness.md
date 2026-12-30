@@ -173,8 +173,8 @@ render thread draws, so they never write in the middle of a game step.
 - Without the harness: Linux boots to the title at its normal pace. `zig build test` passes on both.
 
 2026-12-30, with the menu tests: Windows 40 passed and 1 known bug (138 s), WSL 39, 1 known bug and 1 skipped (198 s), at
-the same time, up to 6 games each; all 29 levels again on Windows. The known bug is the title ripple in 16:9
-(`../renderer/widescreen.md`), the same on both. Before this, WSL's pictures were all black and nobody had looked
+the same time, up to 6 games each; all 29 levels again on Windows. The known bug was the title ripple in 16:9
+(`../renderer/widescreen.md`), the same on both; fixed since. Before this, WSL's pictures were all black and nobody had looked
 (`../linux/renderer-and-wslg.md`): earlier Linux results hold for the game's values only.
 
 ### The agent, on a known bug
