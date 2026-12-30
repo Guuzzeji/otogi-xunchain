@@ -1,0 +1,24 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Otogi: Myth of Demons",
+  "wikidata": "Q3357676",
+  "system": "Xbox",
+  "type": "recomp",
+  "project": "Otogi XUnchain",
+  "status": "playable",
+  "original": {
+    "region": "USA",
+    "files": [{ "name": "default.xbe", "sha1": "abf12bb66fcbd9f694c223419a2309c1a5f72293" }]
+  },
+  "targets": ["Windows", "Linux"],
+  "toolchain": "Xboxrecomp",
+  "approach": "Static recompilation of the game's x86 code to C, a Zig host, and its Direct3D 8 drawn with OpenGL ES (ANGLE on Windows, Mesa on Linux).",
+  "maintainers": [{ "name": "Guuzzeji", "link": "https://github.com/Guuzzeji" }],
+  "launchers": [{ "path": "recomplauncher.json", "in": "repo", "format": "recomplauncher" }],
+  "links": [
+    { "label": "Discussions", "url": "https://github.com/Guuzzeji/otogi-xunchain/discussions" },
+    { "label": "Changelog", "url": "https://github.com/Guuzzeji/otogi-xunchain/blob/main/CHANGELOG.md" }
+  ],
+  "help": ["Testing on real Linux PCs and the Steam Deck", "A full playthrough, start to finish"],
+  "notes": "All 29 stages load and play. Built on your own PC from your own copy of the USA release."
+}
