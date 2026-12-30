@@ -7,6 +7,11 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ## [Unreleased]
 
+### Fixed
+- The launcher no longer starts the game again by itself after you quit from the pause menu with a controller
+  (seen on Steam Deck). The button press that confirmed the quit could reach the launcher and press Play; a button
+  that is already down when the launcher comes back, or when it starts, now does nothing until it is let go.
+
 ## [0.15.0] - 2026-12-22
 
 ### Added

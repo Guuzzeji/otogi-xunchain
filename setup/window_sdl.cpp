@@ -154,6 +154,7 @@ static SDL_Gamepad* gamepad;
 static void pad() {
     enum { UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, A = 16, B = 32, LB = 64, RB = 128 };
     static int held;
+    static bool wait = true; // at the start and after another window was active: until every button is up
     static Uint64 next_repeat;
     if (!gamepad) return;
     auto btn = [](SDL_GamepadButton x) { return SDL_GetGamepadButton(gamepad, x); };
@@ -163,7 +164,10 @@ static void pad() {
             (btn(SDL_GAMEPAD_BUTTON_SOUTH) ? A : 0) | (btn(SDL_GAMEPAD_BUTTON_EAST) ? B : 0) |
             (btn(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) ? LB : 0) | (btn(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) ? RB : 0);
     // Only while the launcher is the active window: not while playing the game.
-    if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)) return (void)(held = b);
+    if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)) return (void)(wait = true);
+    // A button still down from before (the A that quit the game) is not a press here.
+    if (wait && b) return;
+    wait = false;
     // A pad row in Settings catches the next button (Zig: logic.pad_slots' order). Sent
     // before the clicks below, which Zig ignores for a button it just took.
     {
