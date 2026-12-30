@@ -312,7 +312,7 @@ pub fn main(init: std.process.Init) !void {
     ram_gb = (std.process.totalSystemMemory() catch 0) >> 30;
     if (logic.cli(args)) |cmd| std.process.exit(switch (cmd) {
         .play => |out| playNow(io, out),
-        .prepare => |p| prepare(io, gpa, p.game, p.out),
+        .prepare => |p| if (!windows and !p.supervised) supervise(io, args) else prepare(io, gpa, p.game, p.out),
         .usage => blk: {
             tell(io, "Usage: --prepare [--game=<disc image or folder>] --out <folder>, or --play <folder>", .{});
             break :blk 2;
@@ -1674,12 +1674,44 @@ fn tell(io: Io, comptime f: []const u8, args: anytype) void {
     Io.File.stdout().writeStreamingAll(io, std.fmt.bufPrint(&buf, f ++ "\n", args) catch return) catch {};
 }
 
+/// Linux has no job object, and Quiver cancels by killing (SIGKILL) only the process it started, which cannot react.
+/// So that process only waits for a second one that does the work: the kernel tells it when the first is gone.
+fn supervise(io: Io, args: []const [:0]const u8) u8 {
+    var argv: [8][]const u8 = undefined;
+    if (args.len > argv.len) return 2;
+    for (args, argv[0..args.len]) |a, *o| o.* = a;
+    argv[0] = "/proc/self/exe";
+    argv[1] = logic.prepare_supervised;
+    var child = std.process.spawn(io, .{ .argv = argv[0..args.len] }) catch |e| {
+        tell(io, "Could not start the setup: {t}", .{e});
+        return 1;
+    };
+    return switch (child.wait(io) catch return 1) {
+        .exited => |code| @truncate(code),
+        else => 1,
+    };
+}
+
+/// In the second process: stop the running tool, and what it started, when told to stop or when the first one is gone.
+fn stopWithParent() void {
+    const act: std.posix.Sigaction = .{ .handler = .{ .handler = onStop }, .mask = std.posix.sigemptyset(), .flags = 0 };
+    for ([_]std.posix.SIG{ .TERM, .INT, .HUP }) |s| std.posix.sigaction(s, &act, null);
+    _ = std.os.linux.prctl(@intFromEnum(std.os.linux.PR.SET_PDEATHSIG), @intFromEnum(std.posix.SIG.TERM), 0, 0, 0);
+}
+
+fn onStop(_: std.posix.SIG) callconv(.c) void {
+    const pg = tool_pgid.load(.acquire);
+    if (pg > 0) _ = std.c.kill(-pg, .KILL);
+    std.c._exit(143);
+}
+
 /// --prepare: build the game into out from the disc image or folder game ("" = from the files an
 /// earlier run extracted). "progress <0..1> <text>" lines while it works; the exit code.
 /// Runs again after every update, so a finished build of this version returns at once.
 /// Two stamps of its own: "version" (whose build the others are), "prepared" (all done).
 fn prepare(io: Io, gpa: std.mem.Allocator, game: []const u8, out: []const u8) u8 {
     const cwd = Io.Dir.cwd();
+    if (!windows) stopWithParent();
     tell(io, "progress 0.01 Checking your copy", .{});
     _ = std.fmt.bufPrintSentinel(&out_buf, "{s}", .{out}, 0) catch return 1;
     _ = std.fmt.bufPrintSentinel(&iso_buf, "{s}", .{game}, 0) catch return 1;

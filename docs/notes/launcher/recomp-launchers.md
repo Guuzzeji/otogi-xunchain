@@ -24,6 +24,9 @@ Other launchers install, build, start and update Otogi through `recomplauncher.j
   version's are dropped except `extract`, so an update needs no disc (`keeps_copy`). Stamp `prepared` is written last;
   with it, the same version and `otogi.exe`, the step says `Already built` at once. A stopped run resumes by stamp.
 - `--game=` is one argument on purpose: launchers leave the whole argument out when the player's copy is gone.
+- Linux: `--prepare` starts itself again as `--prepare-supervised` (`supervise`, `stopWithParent`). Quiver cancels with
+  SIGKILL on the one process it started, which left the Python step running; now the kernel tells the second process
+  (PR_SET_PDEATHSIG) and it kills the running tool's group. Windows has the job object.
 - `--play <folder>`: starts the game and lives as long as it does (Linux: becomes it), with its exit code.
 - Quiver opens our window first by default (`openOwnLauncher`): it starts `start` without `--play` and `RECOMPLAUNCHER`
   (`with_own_launcher`, `port_setup.rs`), so only the folder and `RECOMPLAUNCHER_DATA` are left. Its settings can turn that off.
