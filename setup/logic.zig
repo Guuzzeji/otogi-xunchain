@@ -326,13 +326,26 @@ pub fn withControlDefaults(gpa: std.mem.Allocator, text: []const u8, tab: Tab) !
     return cur;
 }
 
+/// The graphics backend is ANGLE's, and only Windows has ANGLE: no row for it
+/// elsewhere (Linux draws with the system's GL ES whatever `gfx` says).
+fn windowsOnly(key: []const u8) bool {
+    return @import("builtin").os.tag != .windows and std.mem.eql(u8, key, "gfx");
+}
+
+test "the graphics backend row is Windows only" {
+    const es = [_]Entry{ .{ .key = "gfx", .value = "d3d11", .help = "" }, .{ .key = "fov", .value = "1", .help = "" } };
+    const rows = try tabRows(std.testing.allocator, &es, .graphics);
+    defer std.testing.allocator.free(rows);
+    try std.testing.expectEqual(@as(usize, if (@import("builtin").os.tag == .windows) 2 else 1), rows.len);
+}
+
 /// The rows of one tab. The Keyboard and Controller tabs have the bindings:
 /// their Reset button first, then a row per binding with the file's value or
 /// its default (an older settings.ini has no lines for them). `es` empty = no
 /// file, no rows.
 pub fn tabRows(gpa: std.mem.Allocator, es: []const Entry, tab: Tab) ![]Entry {
     var rows: std.ArrayList(Entry) = .empty;
-    for (es) |e| if (tabOf(e.key) == tab and !isBinding(e.key)) try rows.append(gpa, e);
+    for (es) |e| if (tabOf(e.key) == tab and !isBinding(e.key) and !windowsOnly(e.key)) try rows.append(gpa, e);
     if (es.len == 0) return rows.toOwnedSlice(gpa);
     // The bindings (the tab's picture first, at the top of the page), then Reset.
     for (known) |k| if (k.tab == tab and k.def.len != 0) try rows.append(gpa, .{ .key = k.key, .value = current(es, k.key), .help = "" });
