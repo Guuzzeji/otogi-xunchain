@@ -25,8 +25,10 @@ Other launchers install, build, start and update Otogi through `recomplauncher.j
   with it, the same version and `otogi.exe`, the step says `Already built` at once. A stopped run resumes by stamp.
 - `--game=` is one argument on purpose: launchers leave the whole argument out when the player's copy is gone.
 - `--play <folder>`: starts the game and lives as long as it does (Linux: becomes it), with its exit code.
-- With `RECOMPLAUNCHER` set there is no self-update (`no_update`) and no copy of the launcher in the install folder
-  (`installSelf`), so the pause menu has no "Quit to launcher". With `RECOMPLAUNCHER_DATA`, saves are in `<data>/saves`
+- Quiver opens our window first by default (`openOwnLauncher`): it starts `start` without `--play` and `RECOMPLAUNCHER`
+  (`with_own_launcher`, `port_setup.rs`), so only the folder and `RECOMPLAUNCHER_DATA` are left. Its settings can turn that off.
+- With `RECOMPLAUNCHER` set (or only `RECOMPLAUNCHER_DATA`: `hosted`) there is no self-update
+  (`no_update`) and no copy of the launcher in the install folder (`installSelf`), so the pause menu has no "Quit to launcher". With `RECOMPLAUNCHER_DATA`, saves are in `<data>/saves`
   (`src/main.zig` and `saveDir`), and the window, opened without setup, uses `<data>/Otogi`.
   `saves` in the JSON names only `UDATA`: beside it are 4.9 GB of sparse `Partition*.img` files a backup would copy.
 - Which release file a launcher takes is by name: a `.zip` with `windows` and `x64` beats the bare `.exe`, and an

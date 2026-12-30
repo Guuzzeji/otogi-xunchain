@@ -319,7 +319,7 @@ pub fn main(init: std.process.Init) !void {
         },
     });
     if (win_other_instance() and args.len == 1) return;
-    if (std.c.getenv("RECOMPLAUNCHER") != null) no_update = "Your recomp launcher keeps Otogi XUnchain up to date.";
+    if (hosted()) no_update = "Your recomp launcher keeps Otogi XUnchain up to date.";
     var exe_dir: [1024]u8 = undefined;
     var n = std.process.executableDirPath(io, &exe_dir) catch 0;
     // An AppImage opened by hand runs from a read-only mount: the folder that counts is the file's.
@@ -1464,6 +1464,12 @@ fn updateError() []const u8 {
 /// Why this copy does not update itself (someone else replaces it, or it is read-only), if so.
 var no_update: ?[]const u8 = null;
 
+/// Started by a recomp launcher. Quiver leaves RECOMPLAUNCHER (and --play) out when it opens this window before the
+/// game, its default, but both launchers always give the data folder.
+fn hosted() bool {
+    return std.c.getenv("RECOMPLAUNCHER") != null or std.c.getenv("RECOMPLAUNCHER_DATA") != null;
+}
+
 fn hasLauncher(r: Release) bool {
     if (no_update != null) return false; // so no update, and no other versions to switch to
     for (r.assets) |x| if (std.mem.eql(u8, x.name, asset_name)) return true;
@@ -1989,7 +1995,7 @@ fn pipeline(c: *Ctx) !void {
 /// The launcher into the install folder, so it travels with the game and the
 /// next update lands there.
 fn installSelf(c: *Ctx) void {
-    if (std.c.getenv("RECOMPLAUNCHER") != null) return; // it updates its own copy; one here would go stale
+    if (hosted()) return; // it updates its own copy; one here would go stale
     var p: [1100]u8 = undefined;
     const self = p[0 .. std.process.executablePath(c.io, &p) catch return];
     const dest = c.path("{s}\\" ++ asset_name, .{c.out});
