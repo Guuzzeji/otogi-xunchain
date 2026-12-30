@@ -53,7 +53,7 @@ their ids (`map/mNNN`). They come from `menu/message/us/name/stage.msg`: records
 
 ## MCP server
 An agent plays one game at a time through `start`, `step`, `run_until`, `state`, `screenshot`, `record`, `metrics`,
-`speed`, `read_memory`, `write_memory`, `replay`, `save_scenario` and `stop`. It is a thin layer over `Session`, which
+`speed`, `enemies`, `read_memory`, `write_memory`, `replay`, `save_scenario` and `stop`. It is a thin layer over `Session`, which
 keeps every step: `replay(tick)` starts over and plays them again, `save_scenario` writes them as a pytest file.
 - Python packages `mcp` (2.4.1) and `pytest` go in `.venv`; the rest is the standard library. `.mcp.json` runs
   `.venv/Scripts/python.exe`, or `OTOGI_PYTHON` where that is not the path (Linux).
@@ -100,6 +100,12 @@ What still differs: 5 words in pages `0x13EB000`, `0x13EC000` and `0x1485000`, s
 `0x13EBFD8` and `0x1485394` hold D3D's vblank count, which starts from however many boot had on PC time; only
 differences from them are used. `0x13EC300`, `0x13EC308` and `0x13EC9E8` hold one value, not traced. `STATE` in
 `otogi.py` leaves those three pages out.
+
+## Other tick rates
+`Game(env={"RECOMP_LOGIC_FPS": "60"})` plays at that rate, but only in levels: a tick is 1/30 s in menus, loading and
+story. For time, read the guest's clock (`u32` at `0x14D0020`, ms), not `ticks`. `at30(n)` is as long as `n` ticks at 30.
+`rate(hz)` switches in a level, to compare from one same moment. `tests/e2e/rates.py` compares moves and fights;
+[../core-game/logic-60fps-patch.md](../core-game/logic-60fps-patch.md) says what may be read from it.
 
 ## Sound
 No audio device is opened under the harness, so runs are silent. `Game(wav=True)` records what would have played

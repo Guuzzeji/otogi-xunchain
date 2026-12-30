@@ -8,13 +8,14 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
-from otogi import LEVELS, ROOT, GameDied
+from otogi import LEVELS, ROOT, GameDied, position
+from otogi import enemies as read_enemies
 from session import BUILD, MAX_TICKS, Session, check_held, parse_inputs, save
 
 NAME = f"mcp-{os.getpid()}"  # its folder in logs/e2e: agents at the same time do not meet
 OUT = ROOT / "logs" / "e2e" / NAME
 
-server = MCPServer("otogi", instructions="""Plays Otogi: Myth of Demons, one tick (1/30 s) at a time. Call start first; the game stands still between calls. \
+server = MCPServer("otogi", instructions="""Plays Otogi: Myth of Demons, one tick at a time (1/30 s; with the setting logic_fps 60 or 72, 1/60 or 1/72 s). Call start first; the game stands still between calls. \
 The same start and the same steps always give the same game, so any moment can be replayed. \
 Buttons: a jumps, b light attack, y great attack, rt dashes, start pauses; sticks lup ldown lleft lright (move), rup rdown rleft rright (camera). Join with +.""")
 lock = threading.Lock()
@@ -85,9 +86,9 @@ def stop() -> str:
 
 
 @tool
-def step(inputs: Annotated[str, Field(description="'<ticks> <buttons held>' in order, e.g. '30 lup+a, 4 b, 60'. 30 ticks are a second; hold a button at least 2")]) -> dict:
+def step(inputs: Annotated[str, Field(description="'<ticks> <buttons held>' in order, e.g. '30 lup+a, 4 b, 60'. 30 ticks are a second (or as many as logic_fps says); '1.5s lup' is in seconds at any rate; hold a button at least 2")]) -> dict:
     """Play. Returns the state after it."""
-    for n, held in parse_inputs(inputs):
+    for n, held in parse_inputs(inputs, game().g.hz):
         game().step(n, held)
     return game().state()
 
@@ -105,6 +106,17 @@ def state() -> dict:
     """Tick, level, health, player position (x, y up, z), action (0 stands, 8 light attack), camera, whether a scene plays, and a hash of
     all the game's variables: equal hashes at equal ticks mean two runs are the same."""
     return game().state()
+
+
+@tool
+def enemies(count: Annotated[int, Field(ge=1, le=64)] = 12) -> list[dict]:
+    """The enemies nearest the player: distance, health, position, angle, state (its behaviour now), seconds in that state,
+    age in ticks. The id stays the same while one lives."""
+    at = position(game().g)
+    found = [dict(id=f"0x{e['id']:X}", distance=round(sum((a - b) ** 2 for a, b in zip(e["position"], at)) ** 0.5),
+                  hp=e["hp"], position=[round(v) for v in e["position"]], angle=round(e["angle"], 3), state=e["state"],
+                  state_seconds=round(e["state_time"] / 30, 2), age=e["age"]) for e in read_enemies(game().g)]
+    return sorted(found, key=lambda e: e["distance"])[:count]
 
 
 @tool

@@ -108,7 +108,7 @@ fn sampleRates() void {
         work_hist[hist_at] = gl_hle.last.work_ms;
         draw_hist[hist_at] = gl_hle.last.draw_ms;
         hist_at = (hist_at + 1) % work_hist.len;
-        if (gl_hle.last.work_ms > 1000.0 / 30.0) late += 1;
+        if (gl_hle.last.work_ms > 1000.0 / @import("logic_rate.zig").hz) late += 1;
         cull_last = manual.cull;
         for (&manual.cull) |*c| c.* = .{ .from = c.from };
         work_sum += gl_hle.last.work_ms;

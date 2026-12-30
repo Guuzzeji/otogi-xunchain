@@ -75,6 +75,7 @@ class Game:
             except TimeoutError:
                 self.proc.kill()
                 raise GameDied(f"{exe} did not connect: a build without src/harness.zig? see {self.dir / 'otogi.log'}")
+        self.hz = max(30, int(float(e.get("RECOMP_LOGIC_FPS", 30))))  # ticks a second (settings.ini logic_fps)
         self.timeout, self.tick_s = timeout, 0
         self.sock.settimeout(timeout)
         self.ticks = 0
@@ -119,6 +120,16 @@ class Game:
         self.ticks += ticks
         return out
 
+    def rate(self, hz):
+        """Ticks a second from now on, as logic_fps sets them from the start. The player's own
+        speeds were read when the level loaded and stay as they were: for comparing the rest."""
+        self._ask("T", hz)
+        self.hz = hz
+
+    def at30(self, ticks):
+        """How many ticks last as long as `ticks` do at the game's own 30 a second."""
+        return max(1, round(ticks * self.hz / 30))
+
     def run_until(self, when, ticks=600, held=""):
         """Step until when(self) is true, `ticks` at most; how many it took."""
         for n in range(ticks + 1):
@@ -130,7 +141,7 @@ class Game:
     def speed(self, times):
         """1 is the game's own speed, 1/4 slow motion, 0 as fast as it runs. The game
         plays the same at any speed: only the wait between ticks changes."""
-        self.tick_s = 1 / 30 / times if times else 0
+        self.tick_s = 1 / self.hz / times if times else 0
         self._ask("F", round(1e6 * self.tick_s))
 
     def record(self, ticks, held="", per_tick=1, every=1):
@@ -234,6 +245,23 @@ def position(g):
     return struct.unpack("<3f", g.read(POS, 12))
 
 
+ENEMIES = 0x13BFE90  # the first enemy object; the next is at +0x138
+
+
+def enemies(g):
+    """The level's enemy objects, in the game's order. id: the object's address, the same while it lives.
+    age: updates since it appeared (whole ticks); angle in radians."""
+    out, at = [], g.u32(ENEMIES)
+    while 0x10000 < at < 0x4000000 and len(out) < 256:
+        d = g.read(at, 0x210)
+        f = lambda o, n=1: struct.unpack_from(f"<{n}f", d, o)
+        u = lambda o: struct.unpack_from("<I", d, o)[0]
+        out.append(dict(id=at, type=u(0), hp=struct.unpack_from("<i", d, 8)[0], position=f(0x1F0, 3), angle=f(0x200)[0], state=d[0x129],
+                        state_time=f(0xCC)[0], age=u(0xD0), fall=f(0xF4)[0]))
+        at = u(0x138)
+    return out
+
+
 def in_scene(g):
     """An opening or story scene is playing."""
     return any(g.read(at, 1) != b"\0" for at in SCENES)
@@ -242,29 +270,29 @@ def in_scene(g):
 def take_control(g):
     """From a level's first live tick: skip its opening scenes, then push the stick until
     the player walks. Leaves them standing."""
-    end, walked, at = g.ticks + 1800, 0, position(g)
+    end, walked, at = g.ticks + g.at30(1800), 0, position(g)
     while walked < 1000:
         if g.ticks >= end:
             raise GameDied(f"the player did not get to walk in 1800 ticks, until tick {g.ticks}")
         if in_scene(g):  # Start skips it, some only after a while
-            g.step(1, "start" if g.ticks % 30 < 4 else "")
+            g.step(1, "start" if g.ticks % g.hz < g.at30(4) else "")
             walked = 0
         else:
             g.step(1, "lup")
         was, at = at, position(g)
         moved = abs(at[0] - was[0]) + abs(at[2] - was[2])
         walked = walked + moved if moved < 1000 else 0  # further: put there, not walked
-    g.step(60)
+    g.step(g.at30(60))
 
 
 def enter_level(g, level, seed=1):
     """From boot through New Game (always Bamboo Thicket) and the hub into `level`; returns
     on its first live tick, the same one in every run, with rand() seeded there."""
-    g.step(400)
-    g.step(4, "start")
+    g.step(g.at30(400))
+    g.step(g.at30(4), "start")
     _press_a_until_live(g, "Bamboo Thicket")
     if level != "Bamboo Thicket":
-        g.step(60)
+        g.step(g.at30(60))
         g.write(STAGE, struct.pack("<I", LEVELS[level]))
         g.write(EXIT, struct.pack("<Iff", 1, 0, 0))  # and its fade timer, as cheats.warp
         _press_a_until_live(g, level)
@@ -272,9 +300,9 @@ def enter_level(g, level, seed=1):
 
 
 def _press_a_until_live(g, what):
-    end = g.ticks + 3600
+    end = g.ticks + g.at30(3600)
     while g.ticks < end:
-        for held in ["a"] * 4 + [""] * 26:
+        for held in ["a"] * g.at30(4) + [""] * g.at30(26):
             g.step(1, held)
             if live(g):
                 return

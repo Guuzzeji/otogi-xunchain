@@ -20,6 +20,59 @@ extern void sub_0006EDF0_gen(void);  /* game: does a sound effect still play? po
 extern void sub_0002FB90_gen(void);  /* game: read the pads; polled in a loop (0xC87DA) until the button is let go */
 extern void sub_0012D13B_gen(void);  /* DirectSound: is a voice off the chip yet? polled in a loop (0x12DC1F) */
 
+/* src/logic_rate.zig: what ignores the game's step length (logic_fps); it says what each is */
+extern void sub_00011330_gen(void);
+extern void sub_00018480_gen(void);
+extern void sub_00018710_gen(void);
+extern void sub_0001B8B0_gen(void);
+extern void sub_0001D8F0_gen(void);
+extern void sub_0001E920_gen(void);
+extern void sub_0001EDB0_gen(void);
+extern void sub_00021750_gen(void);
+extern void sub_00024340_gen(void);
+extern void sub_00026BF0_gen(void);
+extern void sub_00028000_gen(void);
+extern void sub_0002A5B0_gen(void);
+extern void sub_00035470_gen(void);
+extern void sub_00037070_gen(void);
+extern void sub_00042DE0_gen(void);
+extern void sub_00045ED0_gen(void);
+extern void sub_000463F0_gen(void);
+extern void sub_000479A0_gen(void);
+extern void sub_00047FE0_gen(void);
+extern void sub_0004C5A0_gen(void);
+extern void sub_0004D150_gen(void);
+extern void sub_0004D330_gen(void);
+extern void sub_0004FFF0_gen(void);
+extern void sub_00052560_gen(void);
+extern void sub_0005A240_gen(void);
+extern void sub_0005A310_gen(void);
+extern void sub_0005A450_gen(void);
+extern void sub_0005D300_gen(void);
+extern void sub_0005DAD0_gen(void);
+extern void sub_000612A0_gen(void);
+extern void sub_00061550_gen(void);
+extern void sub_00063230_gen(void);
+extern void sub_00064DD0_gen(void);
+extern void sub_00065170_gen(void);
+extern void sub_000684A0_gen(void);
+extern void sub_00068520_gen(void);
+extern void sub_00068620_gen(void);
+extern void sub_00068660_gen(void);
+extern void sub_00068910_gen(void);
+extern void sub_0006CAC0_gen(void);
+extern void sub_0007C5D0_gen(void);
+extern void sub_00081100_gen(void);
+extern void sub_00086360_gen(void);
+extern void sub_00086400_gen(void);
+extern void sub_0008A0B0_gen(void);
+extern void sub_0008C730_gen(void);
+extern void sub_0008E710_gen(void);
+extern void sub_00092D90_gen(void);
+extern void sub_00096180_gen(void);
+extern void sub_000D5370_gen(void);
+extern void sub_000DB930_gen(void);
+
 /* src/manual.zig: XAPI input */
 void sub_0016E924(void) {}  /* XInitDevices */
 void sub_0016E929(void) {}  /* XGetDevices */

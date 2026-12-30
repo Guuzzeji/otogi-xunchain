@@ -19,7 +19,7 @@ it is gone and that the real `game/default.xbe` is still there, then delete the 
 2. **Ask first, with the size of each:**
    - Extra builds, `logs/e2e/build-*`. `logs/e2e/build` stays, or the next test builds from nothing.
    - `.zig-cache` of a checkout. Safe but the next build takes minutes, not seconds; not during a build.
-   - WSL: `~/otogi-e2e` (`run.py` makes it again) and other `~/otogi-*` copies. `~/otogi-run` may hold saves.
+   - WSL: `~/otogi-e2e*` (one a checkout; `run.py` makes it again) and other `~/otogi-*` copies. `~/otogi-run` may hold saves.
    - Other files in `logs/`: look at what they are.
 3. **Worktrees** (`git worktree list`). Suggest one only if `git -C <it> status --short` is empty **and** its
    branch is merged (`git branch --merged main`) or on GitHub, and nobody works in it. List them and let the user

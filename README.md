@@ -124,6 +124,7 @@ Change them in the launcher's **Settings** page or in game from the pause menu; 
 | `scale` | internal resolution, 1 (640x480, original) to 4 |
 | `widescreen` | 1 = 16:9, 0 = original 4:3 |
 | `framerate` | 0 = monitor refresh, 30 = original |
+| `logic_fps` | **experimental**: how often a second the game itself moves on: 30 = original, 60 or 72 for quicker controls and smoother moves; set it back to 30 if something misbehaves |
 | `vsync` | 1 on, 0 off |
 | `gfx` | `d3d11`, `vulkan` or `gl` (Windows) |
 | `texture_filter` | 0 = original, 1 = trilinear, 4 / 8 / 16 = anisotropic (sharper ground at a distance) |

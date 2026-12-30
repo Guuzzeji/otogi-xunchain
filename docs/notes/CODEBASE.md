@@ -37,7 +37,9 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
 - `gl_hle.zig` (largest file): the game's D3D8 replayed on GL ES 3 (ANGLE on Windows, Mesa on Linux). Setters
   mirror state; `draw`, Clear, CopyRects and Swap are recorded; the render thread draws them. Also: widescreen
   edge rules, frame interpolation (`frameMatch`, `frameReplay`), mesh cache, shader cache and list (`warm`).
-- `pacer.zig`: the running cost of one in-between frame, which decides how many are drawn.
+- `pacer.zig`: the running cost of one in-between frame, which decides how many are drawn; the arithmetic of other
+  tick rates.
+- `logic_rate.zig`: `logic_fps`: the game's step at 60 or 72 and the hooks that correct what ignores it.
 - `input.zig`, `pad.zig`: SDL3 pads, keyboard and mouse into the guest pad; Back+Start opens the pause menu.
 - `harness.zig`: test runs stepped by a script over a local socket (`RECOMP_HARNESS`), on a clock that follows the
   ticks; `docs/notes/toolchain/test-harness.md`.
@@ -58,7 +60,8 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
 - `assets/`: art, fonts, icons, third-party notices. `png.zig`: PNG decoding for Linux.
 
 ## A frame
-1. Game thread: the lifted code runs the game logic once per 30 Hz frame and calls D3D8.
+1. Game thread: the lifted code runs the game logic once per 30 Hz frame (`logic_fps` makes it 60 or 72 in levels)
+   and calls D3D8.
 2. Wrapped D3D setters run the lifted setter, then `gl_hle` mirrors the state. Draws and clears are recorded
    into a frame, not drawn (the game thread calls no GL).
 3. Swap hands the frame to the render thread and waits until the frame before is shown: the 30 Hz pacing.

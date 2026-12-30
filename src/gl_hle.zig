@@ -31,6 +31,7 @@ const sdl = @import("sdl");
 const input = @import("input.zig");
 const host = @import("host.zig");
 const harness = @import("harness.zig");
+const logic_rate = @import("logic_rate.zig");
 const cheats = @import("cheats.zig");
 
 const arg = d3d.arg;
@@ -2306,7 +2307,7 @@ fn drawGl(xprim: u32, n: u32, idx: ?[*]align(1) const u16, up: ?[*]const u8, up_
 // ponytail: only constants blend (camera, objects, bones); vertex data the CPU
 // writes each frame (particles, 2D) shows at the newer frame's positions.
 
-var fr_step: f64 = present_period; // ms between shown frames
+var fr_step: f64 = 1000.0 / 30.0; // ms between shown frames
 var fr_pass_ms: f64 = 0; // what drawing one in-between costs, averaged
 var fr_slow = false; // an in-between costs too much to fit one
 var fr_said: u32 = 0;
@@ -2427,7 +2428,7 @@ pub fn frRate() void {
         const m = sdl.SDL_GetCurrentDisplayMode(sdl.SDL_GetDisplayForWindow(window));
         hz = if (m != null and m.*.refresh_rate > 1) m.*.refresh_rate else 60;
     }
-    const step = if (hz > 30) 1000.0 / hz else present_period;
+    const step = if (hz > 30) 1000.0 / hz else 1000.0 / logic_rate.play;
     if (step != fr_step) std.debug.print("[GL] showing {d:.2} frames a second\n", .{1000.0 / step});
     fr_step = step;
 }
@@ -2960,7 +2961,7 @@ fn renderThread() void {
         tex_dead.clearRetainingCapacity();
         runUploads(cur);
         frameResolve(cur, cur.ops.items.len);
-        const period = if (harness.on) harness.period_ms else present_period;
+        const period = if (harness.on) harness.period_ms else 1000.0 / @atomicLoad(f64, &logic_rate.hz, .monotonic);
         const due = last_present + period;
         if (cur.shots > 1 and fr_prev.ops.items.len != 0) {
             frameMatch(fr_prev, cur);
@@ -3015,7 +3016,10 @@ fn renderThread() void {
         swapWindow();
         const now = nowMs();
         // On the vblank grid while on time, so sleep overshoot does not add up.
-        last_present = if (now - due < period) due else now;
+        // At a logic rate a frame may be up to `catch_up` late: the next ones come
+        // early until the game is back on time. One period was all of the slack, and
+        // at 60 a 17 ms hitch (a swap that waits two refreshes) was game time lost.
+        last_present = pacer.anchor(now, due, if (logic_rate.on and !harness.on) catch_up else period);
         frameStats(cur);
         @atomicStore(u32, &drawn, cur.id, .release);
         if (frame % 256 == 0) meshSweep();
@@ -3217,15 +3221,17 @@ var last_present: f64 = 0;
 /// does, so presents are held to the title's rate or it runs at 1000 fps.
 /// Otogi's CreateDevice (0x159D0) asks for FullScreen_PresentationInterval
 /// 0x80000002: every second vblank of 60 Hz, at once when late. Its game
-/// logic steps once per frame, so 30 Hz is its speed.
-const present_period = 1000.0 / 30.0;
+/// logic steps once per frame, so 30 Hz is its speed (logic_rate.zig for others).
+const catch_up = 100; // ms
 var last_swap_end: f64 = 0;
+
 export fn sub_000F4D00() void {
     if (last_swap_end != 0) stats.work_ms = @floatCast(nowMs() - last_swap_end);
     stats.queued = .{ mem32(0x1E69A8), mem32(0x1E69AC) };
     defer last_swap_end = nowMs();
     defer harness.tick();
     defer cheats.tick();
+    logic_rate.tick(mem32(g_esp));
     sub_000F4D00_gen();
     if (!ready()) return;
     build.stats = stats;

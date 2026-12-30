@@ -225,6 +225,7 @@ pub fn main(init: std.process.Init) !void {
     if (!host.windows and std.c.getenv("RECOMP_EXT_VMA") == null) host.setEnv("RECOMP_EXT_VMA", "1");
     print("=== Otogi XUnchain v{s} ({s}): Otogi: Myth of Demons static recompilation ===\n", .{ build_info.version, commit });
 
+    @import("logic_rate.zig").init();
     // Before the kernel, whose clocks it replaces.
     try @import("harness.zig").start(init.io);
 

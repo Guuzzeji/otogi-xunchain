@@ -7,6 +7,12 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ## [Unreleased]
 
+### Added
+- **Experimental:** run the game itself at 60 or 72 steps a second instead of 30 (Discussion #44), with "Game steps a
+  second" in Settings. Buttons answer sooner and moves are truly smoother, not blended. The game was made for 30, so
+  enemies, effects and physics were corrected one by one to keep their speed; some may still be off. It is 30 unless you
+  change it, and takes effect after a restart. If something looks too fast or slow, set it back to 30 and tell us the level.
+
 ### Fixed
 - Enemies and objects near the left and right of the screen no longer pop in and out in widescreen or with a
   higher field of view (#60): the game was still deciding what to draw for a 4:3 picture.

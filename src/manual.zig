@@ -236,7 +236,23 @@ export fn sub_0006EDF0() void {
         0x6EECE, 0x6EF27, 0x6EF6C => @import("harness.zig").chipPoll(),
         else => {},
     }
+    // 0x6EF50 stops a sound, then loops on this until bit 0 (playing) clears. A player's log, with
+    // the game's logic at 60, shows that loop never ending: after a second, say it stopped.
+    // ponytail: bounds the freeze; why DirectSound never reported the stop is unexplained.
+    const stopping = !@import("harness.zig").on and mem32(g_esp).* == 0x6EF6C;
     sub_0006EDF0_gen();
+    if (!stopping) return;
+    const wait = struct {
+        threadlocal var since: f64 = 0;
+    };
+    const now = @import("host.zig").nowMs();
+    if (wait.since == 0) wait.since = now;
+    if (g_eax & 1 != 0) {
+        if (now - wait.since < 1000) return;
+        std.debug.print("[SND] a stopped sound still plays after a second: not waited for\n", .{});
+        g_eax &= ~@as(u32, 1);
+    }
+    wait.since = 0;
 }
 extern fn sub_0012D13B_gen() void;
 export fn sub_0012D13B() void {
@@ -250,7 +266,7 @@ extern fn sub_0002FB90_gen() void;
 export fn sub_0002FB90() void {
     const harness = @import("harness.zig");
     if (harness.on and mem32(g_esp).* == 0xC87DA) harness.pad = @splat(0);
-    sub_0002FB90_gen();
+    @import("logic_rate.zig").readPads(&sub_0002FB90_gen);
 }
 
 // ── XAPI input (XPP section) ────────────────────────────────────────────────
