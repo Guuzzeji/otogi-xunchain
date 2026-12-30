@@ -1,7 +1,7 @@
 # Test harness: play the game from a script, the same way every time
 
 Area: toolchain · Status: reference · Issues: none
-Stages: Bamboo Thicket (m000), Forbidden Mansion (m001) · Updated: 2026-12-29
+Stages: all 29 · Updated: 2026-12-29
 
 ## Summary
 With `RECOMP_HARNESS=<port>` the game is stepped tick by tick by a Python script, hidden and silent, and two runs
@@ -13,13 +13,15 @@ own disc files; nothing of it is in CI, which has no disc.
   it takes over. `gl_hle.zig` Swap calls `harness.tick()`.
 - Toolkit: `g_xbox_virtual_ns` (`kernel_hal.c`), `xbox_HarnessTimers` (`kernel_bridge.c`), `xbox_ReserveThreadTibs`
   (`xbox_memory_layout.c`), `mcpx_apu_catch_up` (`apu_core.c`). All do nothing while the clock is 0.
-- Scripts: `tests/e2e/otogi.py` (client, standard library only), `tests/e2e/repeat.py` (do runs match?).
+- Scripts: `tests/e2e/otogi.py` (client, standard library only), `tests/e2e/repeat.py` (do runs match?),
+  `tests/e2e/levels.py` (does each level open, play and repeat?).
 - Env: `RECOMP_HARNESS`, `RECOMP_HARNESS_SHOW=1` (show the window), `OTOGI_EXE` (which build the client runs).
 
 ## Use
 ```sh
 zig build -p logs/e2e/build
 OTOGI_EXE=logs/e2e/build/bin/otogi.exe .venv/Scripts/python tests/e2e/repeat.py --jobs 6
+OTOGI_EXE=logs/e2e/build/bin/otogi.exe .venv/Scripts/python tests/e2e/levels.py --level "Red Sea" "Sea of Fire"
 ```
 ```python
 from otogi import *
@@ -43,6 +45,13 @@ PC's clock follows the tick count instead. Each of these made runs differ until 
 - **Vblank, DPCs, kernel timers.** The toolkit's timer thread ran them on PC time. After boot
   `xbox_HarnessTimers` runs them on the guest thread that moved the clock, twice a tick (60 Hz). Without vblanks
   the menu stays on "Now Saving...".
+- **Vblanks lost to a host thread.** The D3D interrupt routine and its DPC read the vblank's bit in `PMC_INTR_0`; the
+  toolkit's `nv2a-ack` thread clears that bit every ms of PC time, and a pass that came first took the vblank away.
+  9 of 80 boots lost one (D3D's count, `0x106B98`, rose by 1 in a tick and not by 2). The menus step only when two
+  have passed (`sub_000C4F80`), so a loss on the wrong tick kept the title up a frame longer: about 1 boot in 50, in
+  any level, and 44 words of menu state then differed for good (first seen in In the Heavens: pages `0x1D1000`,
+  `0x2F0000`, `0x1386000`). A harness's vblanks now use the ack handshake the toolkit has for its 60 Hz schedule
+  (`kernel_vblank_tick`, `xbox_VblankAckHeld` in `kernel_bridge.c`): 100 of 100 boots lose none.
 - **The sound chip.** The APU thread renders the periods due by the clock and the harness waits until it is idle,
   interrupts and their DPCs included.
 - **The sound streamer** (`sub_00072DA0`, the game's only other thread, object `0x602E20`) slept 33 ms between
@@ -55,8 +64,10 @@ PC's clock follows the tick count instead. Each of these made runs differ until 
   moved every later pointer by a page in some runs. They are set aside before the game starts.
 - **rand()** keeps its state per thread; the harness seeds the game thread's (`sub_000EA0F2`).
 
-What still differs: 5 words in pages `0x13EB000` and `0x1485000`, set once at boot (they look like the save file's
-time from the PC). `STATE` in `otogi.py` leaves those two pages out.
+What still differs: 5 words in pages `0x13EB000`, `0x13EC000` and `0x1485000`, set by tick 829 and still then.
+`0x13EBFD8` and `0x1485394` hold D3D's vblank count, which starts from however many boot had on PC time; only
+differences from them are used. `0x13EC300`, `0x13EC308` and `0x13EC9E8` hold one value, not traced. `STATE` in
+`otogi.py` leaves those three pages out.
 
 ## Sound
 No audio device is opened under the harness, so runs are silent. `Game(wav=True)` records what would have played
@@ -71,13 +82,57 @@ render thread draws, so they never write in the middle of a game step.
 - Windows: 10 of 10 runs the same, 56 s with 6 at once. WSL2 Ubuntu: 10 of 10, 79 s with 5 at once.
 - Windows against Linux: the player and camera on all 1,800 ticks, and all of `STATE` (4,893 pages) at 30 points,
   are the same.
-- Another seed is noticed at tick 0, other inputs at tick 10. Forbidden Mansion goes live at tick 1222 in every run.
+- Other inputs are noticed at tick 10. Another seed shows only once the level draws a random number: by tick 77 in
+  Forbidden Mansion, at tick 282 in Sea of Fire. Forbidden Mansion goes live at tick 1222 in every run.
 - Two recordings of the same run (Windows) are byte-identical over the part compared.
 - About 7 ms a tick with two games running, so some 4 to 5 times real time.
 - Without the harness: Linux boots to the title at its normal pace. `zig build test` passes on both.
 
+### Every level
+2026-12-29, Windows, `levels.py`: each level twice, 600 ticks from its first live tick, 4 games at once. After the
+vblank fix all 29 opened the right map and matched, in two passes over the list; none hung. Live at tick 1222 (Bamboo
+Thicket, which is New Game, 918). A level fades in from black for its first 200 ticks or so. The pictures are from ticks 210, 330, 450 and 590.
+
+| Level | Result | HP at the end | Seen |
+|---|---|---|---|
+| Bamboo Thicket | ok | 2000 | player in the bamboo forest |
+| Forbidden Mansion | ok | 2000 | player in a dark rocky pass |
+| Mountain Gates | ok | 2000 | player in the gardens |
+| Ancient Capital | ok | 2000 | player by the houses; an intro shot of a statue at tick 150 |
+| Palace of Gold | ok | 2000 | player in the gilded halls |
+| A Clouded Moon | ok | 2000 | player by the bridges at night |
+| Restless Sea | ok | 2000 | player by the wrecks, in pink flames |
+| Tower of Water | ok | 2000 | player in a green valley |
+| Floating Tomb | ok | 2000 | player among the graves |
+| The Green Cave | ok | 2000 | player in a dark cave |
+| Spirit Wood | ok | 2000 | player in the green forest |
+| Untamed Winds | ok | 2000 | player in a dark forest |
+| Valley of Flames | ok | 2000 | player in a torchlit cave, a large enemy close by |
+| Scarlet Path | ok | 2000 | player in a torchlit cave, a black ring around him |
+| Sea of Fire | ok | 428 | player, then burning in the lava |
+| A Chilled Moon | ok | 0 by 313 | player in the snow, a defeat cutscene, the game over menu |
+| Eternal Night | ok | 2000 | player in the courtyard at night |
+| Darkfire Cave | ok | 0 by 390 | player in the purple cave, then the game over menu |
+| Golem's Ravine | ok | 2000 | player in the ravine |
+| Inner Sanctum | ok | 2000 | player in the halls with blue lamps |
+| Red Sea | ok | 2000 | player by the bridges under a red moon |
+| Lair of Fire | ok | 2000 | player, then hanging over the lava |
+| Canyon of Death | ok | 2000 | player among blue crystals |
+| Forest of Wind | ok | 0 by 282 | player on the plain, black, then the game over menu |
+| Spirit Tower | ok | 1977 | player among tree stumps |
+| Valley of Prayer | ok | 0 by 466 | player at dusk, smoke, then the game over menu |
+| Sealed Palace | ok | 2000 | player in the blue stone hall |
+| Ethereal Palace | ok | 0 by 257 | player in a courtyard, then the game over menu |
+| In the Heavens | ok | 0 by 466 | player on the rocks in the sky, falling, a defeat cutscene |
+
+The six deaths come at the same tick in every run; refilling HP between inputs does not prevent them. With other inputs (`--inputs`) these also matched,
+and the player lived all 600 ticks in Valley of Prayer (1), Darkfire Cave, Forest of Wind, In the Heavens (2) and
+A Chilled Moon (5). In Ethereal Palace none of seven inputs lived; the longest was 487 ticks (5).
+
 ## Open
-- Only Bamboo Thicket and Forbidden Mansion were played. Other stages, bosses and cutscenes may hold more waits inside a tick.
+- Each level was played for 20 s from its start. Later parts, bosses, endings and most cutscenes may hold more waits
+  inside a tick.
+- The vblank fix and `levels.py` were not run on Linux.
 - Not played by hand on Windows without the harness since these changes.
 - `seeds/manual.h` gained six functions, so a checkout needs a re-lift
   (`../core-game/relift-after-manual-header.md`).

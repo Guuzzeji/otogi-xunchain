@@ -157,11 +157,11 @@ class Game:
 # Guest addresses (src/cheats.zig, docs/notes/ui/cheats-and-addresses.md).
 STAGE = 0x13DAC08  # story stage; the hub opens on it
 EXIT = 0x1D80EC  # -1 while a stage runs; 1 asks to leave for the hub
-HP, HP_MAX = 0x13D8BA8, 0x13D8BB0
+HP, HP_MAX = 0x13D8BA8, 0x13D8BB0  # f32, u32
 PLAYER = (0x13C91D0, 0x10800)  # the player object, HP and magic in it
 EYE = (0x1386AB4, 12)  # the camera's position
-# All the game's variables: player, enemies, world, menus. Left out: 0x13EB000 and
-# 0x1485000, whose pages hold the save file's time, from the PC's clock.
+# All the game's variables: player, enemies, world, menus. Left out: 0x13EB000, 0x13EC000
+# and 0x1485000, whose pages hold five words from boot, which runs on the PC's clock.
 STATE = ((0x1B0000, 0x123B000), (0x13ED000, 0x98000), (0x1486000, 0x4A000))
 
 # Every level by the name the game's stage menu gives it (menu/message/us/name/stage.msg),
