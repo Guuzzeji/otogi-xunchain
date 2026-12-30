@@ -30,7 +30,10 @@ before that. `levels.py` and pytest alone need `OTOGI_EXE=logs/e2e/build/bin/oto
 3. Look: `screenshot()` for detail, `record(...)` for movement. `every=10` covers a long span cheaply; then go
    back and take the few ticks that matter with `per_tick=4`.
 4. `replay(to_tick)` goes back to just before a moment. Halve the span until you have the first bad tick.
-5. `save_scenario(...)` turns the session into `tests/e2e/test_<name>.py`.
+5. Menus. The game's own: `state` says the `screen`, the `item` the cursor is on and the `question` asked, and
+   `run_until("item == Equip", held=...)` waits for them. Ours (F10, F1): `key("f10")`, `click("Settings")`,
+   `own_menus()` for every control's box, `own_menus_picture()` to see it. F10 holds the game: close it before `step`.
+6. `save_scenario(...)` turns the session into `tests/e2e/test_<name>.py`.
 
 ## Reading what comes back
 
@@ -46,6 +49,9 @@ before that. `levels.py` and pytest alone need `OTOGI_EXE=logs/e2e/build/bin/oto
 - **`scene: true`.** A cutscene plays and the player has no control: tap Start (`4 start, 26`) until it is false.
 - **Early death.** Enemies attack a player who stands still (A Chilled Moon's boss kills in 3 s), and health refills
   slowly by itself.
+- **"not as approved".** A menu transition differs from the run kept in `logs/e2e/approved` (this PC only, made by the
+  first run). Compare its `.png` with the `.now.png` beside it. If the new look is meant, run with `OTOGI_APPROVE=1`.
+- **"known bugs"** in `run.py`'s last line are tests marked `xfail`: open bugs. Once fixed they fail: take the mark off.
 - `metrics` is one frame's cost on this PC: compare it only with other runs on this PC with nothing else running.
 
 ## A scenario worth keeping
@@ -54,7 +60,8 @@ before that. `levels.py` and pytest alone need `OTOGI_EXE=logs/e2e/build/bin/oto
 - Checks say how it should be, in the game's own values (`hp`, `x`, `action`, a memory address), so for an open bug
   it fails now and passes once fixed. `save_scenario` says which it does.
 - A test of a fix must fail with the fix taken out. Try it.
-- Checks cannot see pictures. For a drawing bug say so, and keep the strip and the steps instead.
-- Longer logic: write Python like `tests/e2e/test_basics.py`.
+- `save_scenario`'s checks cannot see pictures. For a drawing bug write Python with `tests/e2e/animation.py` (frozen,
+  uneven, not as approved), as `test_menu_animation.py` does, or keep the strip and the steps.
+- Longer logic: write Python like `tests/e2e/test_basics.py`; menus: `tests/e2e/menus.py`.
 
 Linux, WSL and the SteamOS VM: the `vm-testing` skill. Menus' looks: `ux-review`.

@@ -182,6 +182,11 @@ pub fn poll(window: ?*sdl.SDL_Window, menu_open: bool) void {
         pad.merge(&m, read(p orelse continue));
         any = true;
     }
+    const harness = @import("harness.zig");
+    if (harness.on) { // the pads plugged into this PC are not the test's
+        m = if (harness.menu_pad) |p| std.mem.bytesToValue(pad.Pad, &p) else .{};
+        any = harness.menu_pad != null;
+    }
     // Back+Start opens and closes the pause menu. The game sees neither
     // button from then until both are let go, and no pad while the menu is open.
     const combo = m.buttons & 0x30 == 0x30;

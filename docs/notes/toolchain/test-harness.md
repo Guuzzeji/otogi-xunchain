@@ -1,7 +1,7 @@
 # Test harness: play the game from a script, the same way every time
 
 Area: toolchain · Status: reference · Issues: none
-Stages: all 29 · Updated: 2026-12-29
+Stages: all 29 · Updated: 2026-12-30
 
 ## Summary
 With `RECOMP_HARNESS=<port>` the game is stepped tick by tick by a Python script, hidden and silent, and two runs
@@ -17,10 +17,12 @@ own disc files; nothing of it is in CI, which has no disc.
   `tests/e2e/levels.py` (does each level open, play and repeat?), `tests/e2e/test_basics.py` (the scenarios, pytest),
   `tests/e2e/run.py` (build and run them on Windows and in WSL), `tests/e2e/session.py` (a play session that is kept,
   replayed and saved as a test), `tests/e2e/mcp_server.py` (the same for an agent; `.mcp.json` starts it),
-  `tests/e2e/test_session.py`. How to use it all: `.claude/skills/game-testing/SKILL.md`; the agent:
+  `tests/e2e/test_session.py`; menus: `menus.py`, `animation.py`, `test_menus.py`, `test_our_menus.py`,
+  `test_menu_animation.py` (same folder). How to use it all: `.claude/skills/game-testing/SKILL.md`; the agent:
   `.claude/agents/game-tester.md`.
 - Env: `RECOMP_HARNESS`, `RECOMP_HARNESS_SHOW=1` (show the window), `RECOMP_HARNESS_BLIND=1` (no window, nothing
-  drawn), `OTOGI_EXE` (which build the client runs).
+  drawn), `RECOMP_HARNESS_SIZE=1280x800` (the window), `OTOGI_EXE` (which build the client runs), `OTOGI_APPROVE=1`
+  (take today's menu animations as the approved ones).
 
 ## Use
 ```sh
@@ -101,6 +103,22 @@ What still differs: 5 words in pages `0x13EB000`, `0x13EC000` and `0x1485000`, s
 differences from them are used. `0x13EC300`, `0x13EC308` and `0x13EC9E8` hold one value, not traced. `STATE` in
 `otogi.py` leaves those three pages out.
 
+## Menus
+- **The game's own** are known by what is in memory (`../ui/game-menu-addresses.md`). `menus.press(g, "a",
+  screen="Save")` presses and waits; `pick(g, "Options")` goes by name; `g.by_keyboard = True` plays with keys.
+- **Ours** (F10, F1) are listed by `ui_dump` in `src/ui.cpp`: every control and text with its box, what of it can be
+  seen, and the focus. `test_our_menus.py` walks the focus everywhere and fails on a control that cannot be reached,
+  text cut off, or a focus that is not in view.
+- Our menus belong to the render thread. The game thread asks (`harness.menus`) and waits; the render thread puts in
+  the key or click, draws twice and makes the list itself (`menusDone`). Made on the game thread, the list raced with
+  the drawing while F10 held the game: 1 run in 8 on a loaded PC found nothing focused; 24 of 24 passed after.
+- **Animation** (`animation.py`): every tick of a transition is a picture, with three blended ones between two ticks at
+  853x480 and 640x480. A test fails if 3 ticks in a row are the same to the last pixel (`frozen`), if a blended picture
+  is not between its ticks (`uneven`), or if a tick differs from the approved run (`changed`). There is no limit on how
+  far a tick may jump: the game cuts to grey itself when Start is pressed. Pictures repeat exactly on one PC but not
+  between graphics cards, so approved runs stay in `logs/e2e/approved` on this PC, made by the first run.
+- An open bug a test shows is marked with `pytest.xfail` after the check that finds it, so only that bug counts.
+
 ## Sound
 No audio device is opened under the harness, so runs are silent. `Game(wav=True)` records what would have played
 through the toolkit's `RECOMP_AUDIO_WAV` tap, from the first tick. Movies are off (`RECOMP_NO_MOVIE`).
@@ -136,6 +154,11 @@ render thread draws, so they never write in the middle of a game step.
 - Seen in a strip of the light attack: the blended pictures move the body and sword, but the sword's trail changes only
   once a tick.
 - Without the harness: Linux boots to the title at its normal pace. `zig build test` passes on both.
+
+2026-12-30, with the menu tests: Windows 40 passed and 1 known bug (138 s), WSL 39, 1 known bug and 1 skipped (198 s), at
+the same time, up to 6 games each; all 29 levels again on Windows. The known bug is the title ripple in 16:9
+(`../renderer/widescreen.md`), the same on both. Before this, WSL's pictures were all black and nobody had looked
+(`../linux/renderer-and-wslg.md`): earlier Linux results hold for the game's values only.
 
 ### The agent, on a known bug
 2026-12-30, Windows: `game-tester` got a player's words ("things at the edges vanish in widescreen") and a build without

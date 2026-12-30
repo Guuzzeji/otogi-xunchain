@@ -189,13 +189,27 @@ export fn sub_000167B0() void {
     }
 }
 
+/// XMVDecoder_GetNextFrame(decoder, surface, *status, *time), stdcall. The trailer asks again
+/// and again until the next picture is due (status 0: not yet); under a test that is a millisecond on.
+extern fn sub_001466A8_gen() void;
+export fn sub_001466A8() void {
+    const harness = @import("harness.zig");
+    const status = arg(3);
+    sub_001466A8_gen();
+    if (harness.on and mem32(status).* == 0) harness.spin();
+}
+
 /// XAPI Sleep(ms), stdcall. The sound streamer (0x72DA0, the game's only other
 /// thread) sleeps 33 ms between passes; under a test it waits for the next tick.
 extern fn sub_000E2BB0_gen() void;
 export fn sub_000E2BB0() void {
     const harness = @import("harness.zig");
-    if (!harness.on or mem32(g_esp).* != 0x72E2C) return sub_000E2BB0_gen();
-    harness.soundWait();
+    if (!harness.on) return sub_000E2BB0_gen();
+    switch (mem32(g_esp).*) {
+        0x72E2C => harness.soundWait(),
+        0xC82C6, 0x1463F5 => harness.spin(), // the trailer: its first picture, its end
+        else => return sub_000E2BB0_gen(),
+    }
     ret(0, 4);
 }
 
@@ -328,7 +342,7 @@ export fn sub_0016EC54() void {
     var report: [20]u8 = undefined;
     _ = usb_gamepad_report(@intCast(arg(1) -% 1), &report, report.len);
     const harness = @import("harness.zig");
-    if (harness.on) report[2..20].* = harness.pad;
+    if (harness.on and !harness.keys) report[2..20].* = harness.pad;
     @import("pad.zig").hostPad(report[2..20]);
     if (!std.mem.eql(u8, &pad_last, report[2..20])) {
         pad_last = report[2..20].*;

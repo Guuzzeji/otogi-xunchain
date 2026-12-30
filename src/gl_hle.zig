@@ -56,6 +56,7 @@ var full = false;
 var window: ?*sdl.SDL_Window = null;
 
 fn setFull(on: bool) void {
+    if (harness.on) return; // a test never covers the user's screen
     full = on;
     var mode: sdl.SDL_DisplayMode = undefined;
     // No mode is borderless.
@@ -352,6 +353,12 @@ fn glInit() bool {
     const flags = sdl.SDL_WINDOW_RESIZABLE | (if (host.windows) 0 else sdl.SDL_WINDOW_OPENGL) | (if (hidden) sdl.SDL_WINDOW_HIDDEN else 0);
     window = sdl.SDL_CreateWindow("Otogi: Myth of Demons", @intCast(bbw() * scale), @intCast(480 * scale), flags) orelse return false;
     applyWindow();
+    if (harness.on) if (std.c.getenv("RECOMP_HARNESS_SIZE")) |s| { // WxH, to test a screen's shape
+        var it = std.mem.tokenizeScalar(u8, std.mem.span(s), 'x');
+        const w = std.fmt.parseInt(c_int, it.next() orelse "", 10) catch 0;
+        const h = std.fmt.parseInt(c_int, it.next() orelse "", 10) catch 0;
+        if (w > 0 and h > 0) _ = sdl.SDL_SetWindowSize(window, w, h);
+    };
     if (!(if (host.windows) angleContext() else sdlContext())) return false;
     // The NV2A does not clip on depth, it clamps (as xemu does): Otogi's sky
     // dome lies past the far plane.
@@ -2940,9 +2947,12 @@ fn renderThread() void {
         lock();
         while (pending == null) {
             const idle = sync_req == null;
-            if (idle) wait(10);
+            if (idle) wait(if (harness.on) 1 else 10); // a test's menu input is waiting for us
             unlock();
-            if (idle) pumpEvents() else serveSync();
+            if (idle) {
+                pumpEvents();
+                serveMenus();
+            } else serveSync();
             lock();
         }
         returned = fr_prev;
@@ -3022,8 +3032,9 @@ fn renderThread() void {
         // Debug menu pause or the settings page: show this frame until resumed or stepped.
         while (debug_menu.holdFrame()) {
             serveSync();
+            serveMenus();
             showFbo(hold[1 - hold_at].fbo);
-            host.sleepMs(10);
+            host.sleepMs(if (harness.on) 1 else 10);
         }
     }
 }
@@ -3077,6 +3088,18 @@ fn showFbo(src: gl.GLuint) void {
     blitWindow(src);
     if (remove("logs/drawlog") == 0) writeShot("logs/frame_{d}.bmp", .{frame}) catch {};
     swapWindow();
+}
+
+/// The test harness's input for our menus, then the menus drawn over the frame on show:
+/// twice, as a click's command changes them in the next one.
+fn serveMenus() void {
+    if (!harness.menusAsked()) return;
+    pumpEvents();
+    showFbo(hold[1 - hold_at].fbo);
+    blitWindow(hold[1 - hold_at].fbo);
+    if (harness.menusPicture()) writeShot("logs/menu.bmp", .{}) catch {};
+    swapWindow();
+    harness.menusDone();
 }
 
 var swap_at: f64 = 0;
@@ -3226,6 +3249,7 @@ export fn sub_000F4D00() void {
     defer last_swap_end = nowMs();
     defer harness.tick();
     defer cheats.tick();
+    harness.swap_from = mem32(g_esp);
     sub_000F4D00_gen();
     if (!ready()) return;
     build.stats = stats;

@@ -8,7 +8,8 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
-from otogi import LEVELS, ROOT, GameDied
+from menus import KEYS, ours
+from otogi import LEVELS, ROOT, GameDied, strip
 from session import BUILD, MAX_TICKS, Session, check_held, parse_inputs, save
 
 NAME = f"mcp-{os.getpid()}"  # its folder in logs/e2e: agents at the same time do not meet
@@ -17,7 +18,7 @@ OUT = ROOT / "logs" / "e2e" / NAME
 server = MCPServer("otogi", instructions="""Plays Otogi: Myth of Demons, one tick (1/30 s) at a time. Call start first; the game stands still between calls. \
 The same start and the same steps always give the same game, so any moment can be replayed. \
 Buttons: a jumps, b light attack, y great attack, rt dashes, start pauses; sticks lup ldown lleft lright (move), rup rdown rleft rright (camera). Join with +.""")
-lock = threading.Lock()
+lock = threading.RLock()  # key and click call own_menus
 session: Session | None = None
 pictures_taken = 0
 Ticks = Annotated[int, Field(ge=1, le=MAX_TICKS)]
@@ -93,7 +94,7 @@ def step(inputs: Annotated[str, Field(description="'<ticks> <buttons held>' in o
 
 
 @tool
-def run_until(condition: Annotated[str, Field(description="'hp < 500', 'action == 0', 'level == Red Sea', 'x > -70000', 'live == true', 'u32:0x1D80EC == 1'. Names: tick live scene level hp hp_max action x y z, or kind:address")],
+def run_until(condition: Annotated[str, Field(description="'hp < 500', 'action == 0', 'level == Red Sea', 'x > -70000', 'live == true', 'u32:0x1D80EC == 1'. Names: tick live scene level screen item question hp hp_max action x y z, or kind:address")],
               ticks: Ticks = 600, held: str = "") -> dict:
     """Play, `held` down, until the condition is true, `ticks` at most."""
     n = game().run_until(condition, ticks, check_held(held))
@@ -102,7 +103,7 @@ def run_until(condition: Annotated[str, Field(description="'hp < 500', 'action =
 
 @tool
 def state() -> dict:
-    """Tick, level, health, player position (x, y up, z), action (0 stands, 8 light attack), camera, whether a scene plays, and a hash of
+    """Tick, level, the menu on screen, the item its cursor is on and what it asks, health, player position (x, y up, z), action (0 stands, 8 light attack), camera, whether a scene plays, and a hash of
     all the game's variables: equal hashes at equal ticks mean two runs are the same."""
     return game().state()
 
@@ -144,6 +145,37 @@ def speed(times: Annotated[float, Field(ge=0, le=8)]) -> str:
     game().g.speed(times)
     game().how["speed"] = times
     return f"speed {times:g}"
+
+
+@tool
+def key(name: Annotated[str, Field(description=f"One of: {', '.join(KEYS)}")]) -> list[dict]:
+    """Press and let go a key, for our own menus: f10 opens pause and settings (arrows, enter, esc, q and e for
+    tabs; the game stands still, so close it before the next step), f1 the debug menu. Returns what they show."""
+    game().key(name)
+    return own_menus()
+
+
+@tool
+def click(what: Annotated[str, Field(description="An element's id or its text, from own_menus")]) -> list[dict]:
+    """Click in our own menus (F1, F10). Returns what they show then."""
+    game().click(what)
+    return own_menus()
+
+
+@tool
+def own_menus() -> list[dict]:
+    """What our own menus (F10, F1) show: each control and text with its box (x y w h, pixels), how much of it can be
+    seen (1 all), and focus (2: with its ring drawn)."""
+    return [dict(id=e.id, text=e.text, box=e.box, shown=round(e.shown, 2), focus=e.focus, control=e.stop, classes=e.classes)
+            for e in ours(game().g) if e.text or e.stop]
+
+
+@tool
+def own_menus_picture() -> list:
+    """Our own menus as drawn, also while F10 holds the game (screenshot needs the game to run on)."""
+    ours(game().g, picture=True)
+    path = strip([OUT / "logs" / "menu.bmp"], picture("menu"), cols=1, shrink=1, label=False)
+    return [str(path), Image(path)]
 
 
 Kind = Literal["u8", "u16", "u32", "i32", "f32"]

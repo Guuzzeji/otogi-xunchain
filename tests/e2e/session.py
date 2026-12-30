@@ -2,6 +2,7 @@
 be played again to any tick, and saved as a test. Standard library only."""
 import operator, os, re, struct, zlib
 from pathlib import Path
+import menus
 from otogi import ACTION, LEVELS, ROOT, STATE, STICK, DIGITAL, ANALOG, WINDOWS, Game, enter_level, in_scene, position, strip, take_control
 
 BUILD = "logs/e2e/build"
@@ -51,7 +52,7 @@ class Session:
         if not exe.exists():
             raise ValueError(f"{exe} is not built: zig build -p {build}")
         self.how = dict(name=name, level=level, skip_intro=skip_intro, seed=seed, settings=settings or {}, pictures=pictures, show=show, speed=speed, wav=wav, build=build)
-        self.steps = []  # (ticks, held) or ("write", at, kind, value)
+        self.steps = []  # (ticks, held), ("write", at, kind, value), ("key", name, down) or ("click", what)
         self.g = Game(name, exe=exe, show=show, pictures=pictures, wav=wav, timeout=60, env=settings_env(settings or {}))
         try:
             if level:
@@ -72,7 +73,7 @@ class Session:
 
     def _played(self, t0, held):
         n = self.g.ticks - t0
-        if n and self.steps and self.steps[-1][0] != "write" and self.steps[-1][1] == held:
+        if n and self.steps and isinstance(self.steps[-1][0], int) and self.steps[-1][1] == held:
             self.steps[-1] = (self.steps[-1][0] + n, held)
         elif n:
             self.steps.append((n, held))
@@ -105,6 +106,18 @@ class Session:
         self.g.write(at, struct.pack("<" + KINDS[kind], value))
         self.steps.append(("write", at, kind, value))
 
+    def key(self, name, down=None):
+        """A key of the keyboard: pressed and let go, or only one of these."""
+        if name not in menus.KEYS:
+            raise ValueError(f"no key {name!r}; there are {', '.join(menus.KEYS)}")
+        for d in (True, False) if down is None else (down,):
+            self.g.key(menus.KEYS[name], d)
+        self.steps.append(("key", name, down))
+
+    def click(self, what):
+        menus.click(self.g, what)
+        self.steps.append(("click", what))
+
     def read(self, at, kind="u32", count=1):
         check_range(at, kind, count)
         return struct.unpack(f"<{count}{KINDS[kind]}", self.g.read(at, count * struct.calcsize(KINDS[kind])))
@@ -115,11 +128,12 @@ class Session:
         g, s = self.g, self.g.state()
         pages = g.pages()
         some = struct.pack("<%dQ" % sum(n // 4096 for _, n in STATE), *(pages[k] for at, n in STATE for k in range(at // 4096, (at + n) // 4096)))
-        return s | dict(scene=in_scene(g), position=[round(v, 1) for v in position(g)], action=g.u32(ACTION), hash=f"{zlib.crc32(some):08x}")
+        screen, item, question = menus.where(g)
+        return s | dict(screen=screen, item=item, question=question, scene=in_scene(g), position=[round(v, 1) for v in position(g)], action=g.u32(ACTION), hash=f"{zlib.crc32(some):08x}")
 
     def play(self, steps):
         for s in steps:
-            self.write(*s[1:]) if s[0] == "write" else self.step(*s)
+            self.step(*s) if isinstance(s[0], int) else getattr(self, s[0])(*s[1:])
 
     def replayed(self, to_tick):
         """A new session, played as this one was up to `to_tick`: before any write there."""
@@ -130,11 +144,11 @@ class Session:
         for s in self.steps:
             if at >= to_tick:
                 break
-            if s[0] == "write":
-                new.write(*s[1:])
-            else:
+            if isinstance(s[0], int):
                 new.step(min(s[0], to_tick - at), s[1])
                 at += s[0]
+            else:
+                new.play([s])
         return new
 
 
@@ -147,7 +161,7 @@ def check_range(at, kind, count):
 
 def parse_condition(text):
     """'hp < 500', 'action == 8', 'level == Red Sea', 'x > -70000', 'u32:0x1D80EC == 1'
-    -> a test of a Session. Names: tick, live, scene, level, hp, hp_max, action, x, y, z."""
+    -> a test of a Session. Names: tick, live, scene, level, screen, item, question (menus.py), hp, hp_max, action, x, y, z."""
     m = re.fullmatch(r"\s*([\w:]+)\s*(==|!=|<=|>=|<|>)\s*(.+?)\s*", text)
     if not m:
         raise ValueError(f"{text!r}: want '<what> <op> <value>', like 'hp < 500'")
@@ -159,6 +173,8 @@ def parse_condition(text):
         get = lambda s: s.read(at, kind)[0]
     elif what in ("x", "y", "z"):
         get = lambda s: position(s.g)["xyz".index(what)]
+    elif what in ("screen", "item", "question"):
+        get = lambda s: str(dict(zip(("screen", "item", "question"), menus.where(s.g)))[what])
     elif what == "action":
         get = lambda s: s.g.u32(ACTION)
     elif what == "scene":
@@ -166,10 +182,12 @@ def parse_condition(text):
     elif what in ("tick", "live", "level", "hp", "hp_max"):
         get = lambda s: s.g.state()[what]
     else:
-        raise ValueError(f"nothing called {what!r}: tick, live, scene, level, hp, hp_max, action, x, y, z, or u32:0x1D80EC")
+        raise ValueError(f"nothing called {what!r}: tick, live, scene, level, screen, item, question, hp, hp_max, action, x, y, z, or u32:0x1D80EC")
     if what == "level":
         if want not in LEVELS or op not in ("==", "!="):
             raise ValueError(f"no level {want!r}; there are {', '.join(LEVELS)}")
+    elif what in ("screen", "item", "question"):
+        pass  # the words, as shown; None for nothing
     elif want.lower() in ("true", "false"):
         want = want.lower() == "true"
     else:
@@ -183,7 +201,7 @@ def failed(session, checks):
 
 def scenario(name, start, steps, checks):
     """What a saved test runs: play the steps with nothing drawn, then every check must hold."""
-    s = Session(name, pictures=False, **start)
+    s = Session(name, pictures=any(x[0] in ("key", "click") for x in steps), **start)
     try:
         s.play(steps)
         assert not (bad := failed(s, checks)), f"not so: {bad}; {s.state()}"

@@ -66,3 +66,7 @@ Pause-blur and "In the Heavens" targets that hold the whole wide view, commit `b
 ## Open
 - Pause menu overlay: a full-width overlay's clamped texture edge darkens the left pillar a little.
 - Cutscene letterbox bars: not seen in a test run.
+- Title, choosing New Game (seen 2026-12-30, 853x480): while the ripple grows it is cut off in a straight line at the
+  4:3 picture's right edge (column 745) for some 20 ticks. 4:3 is fine. Not traced.
+  `tests/e2e/test_menu_animation.py::test_title_ripple[16-9]` fails on it and is marked as known; the mark must go
+  with the fix.

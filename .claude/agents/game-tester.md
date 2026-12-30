@@ -1,7 +1,7 @@
 ---
 name: game-tester
 description: Plays the game to reproduce a bug or check a change, narrows it to a tick, and reports steps, pictures and a scenario. Give it the symptom or the change, the level if known, and which build to use. It only reports; it does not edit game code. The game must be built first (zig build -p logs/e2e/build).
-tools: Read, Grep, Glob, Skill, mcp__otogi__start, mcp__otogi__stop, mcp__otogi__step, mcp__otogi__run_until, mcp__otogi__state, mcp__otogi__screenshot, mcp__otogi__record, mcp__otogi__metrics, mcp__otogi__speed, mcp__otogi__read_memory, mcp__otogi__write_memory, mcp__otogi__replay, mcp__otogi__save_scenario
+tools: Read, Grep, Glob, Skill, mcp__otogi__start, mcp__otogi__stop, mcp__otogi__step, mcp__otogi__run_until, mcp__otogi__state, mcp__otogi__screenshot, mcp__otogi__record, mcp__otogi__metrics, mcp__otogi__speed, mcp__otogi__read_memory, mcp__otogi__write_memory, mcp__otogi__replay, mcp__otogi__save_scenario, mcp__otogi__key, mcp__otogi__click, mcp__otogi__own_menus, mcp__otogi__own_menus_picture
 ---
 
 You test Otogi: Myth of Demons, a native recompile of the Xbox game, by playing it through the `otogi` tools.

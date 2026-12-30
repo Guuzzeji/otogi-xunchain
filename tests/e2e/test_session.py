@@ -54,14 +54,41 @@ def test_replays_and_saves(tmp_path):
         s.close()
 
 
+def test_menus_by_name(tmp_path):
+    s = Session("session_menus")
+    try:
+        s.step(400)
+        assert s.state()["screen"] == "title"
+        s.key("enter", True)
+        s.step(4)
+        s.key("enter", False)
+        assert s.run_until("item == New Game", 300) is not None
+        s.key("f10")
+        with pytest.raises(ValueError, match="F10 is open"):
+            s.step(1)
+        s.click("Settings")
+        s.click("opt-scale-3")
+        s.key("esc")
+        s.key("esc")
+        s.step(5)
+        path, bad = save(s, "menus_saved_by_test", "keys and clicks", ["screen == title menu", "question == None"], tmp_path)
+        assert not bad
+        runpy.run_path(str(path))["test_menus_saved_by_test"]()
+        end = s.state()
+        s = s.replayed(end["tick"])
+        assert s.state() == end
+    finally:
+        s.close()
+
+
 def test_mcp_server():
     mcp = pytest.importorskip("mcp", exc_type=ImportError)  # WSL borrows Windows' packages, and this one has DLLs
 
     async def play():
         server = mcp.StdioServerParameters(command=sys.executable, args=["tests/e2e/mcp_server.py"], cwd=ROOT)
         async with mcp.Client(server) as c:
-            async def call(name, error=False, **args):
-                r = await c.call_tool(name, args)
+            async def call(tool, /, error=False, **args):
+                r = await c.call_tool(tool, args)
                 assert r.is_error == error, r.content
                 return r
 
@@ -77,6 +104,12 @@ def test_mcp_server():
             assert "tick" in (await call("screenshot")).content[0].text
             assert json.loads((await call("metrics")).content[0].text)["draws"] > 0
             await call("record", error=True, ticks=100)
+            shown = [json.loads(c.text) for c in (await call("key", name="f10")).content]
+            assert {"b-resume", "b-settings"} <= {e["id"] for e in shown}
+            await call("click", what="Settings")
+            assert (await call("own_menus_picture")).content[1].type == "image"
+            assert "F10 is open" in (await call("step", error=True, inputs="1")).content[0].text
+            await call("key", name="f10")
             assert (await call("read_memory", address="0x13D8BA8", kind="f32")).structured_content == {"result": [2000.0]}
             assert json.loads((await call("replay", to_tick=after["tick"])).content[0].text) == after
             await call("stop")
