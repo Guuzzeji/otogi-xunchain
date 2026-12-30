@@ -1,7 +1,7 @@
 """MCP server: an agent plays the game through these tools, one game at a time, hidden and
 silent. .mcp.json starts it. Needs `mcp` in .venv and a build in logs/e2e/build.
 """
-import functools, os, re, threading
+import functools, math, os, re, threading
 from typing import Annotated, Literal
 
 from mcp.server.mcpserver import Image, MCPServer
@@ -10,6 +10,7 @@ from pydantic import Field
 
 from menus import KEYS, ours
 from otogi import LEVELS, ROOT, GameDied, strip
+import world
 from session import BUILD, MAX_TICKS, Session, check_held, parse_inputs, save
 
 NAME = f"mcp-{os.getpid()}"  # its folder in logs/e2e: agents at the same time do not meet
@@ -94,7 +95,7 @@ def step(inputs: Annotated[str, Field(description="'<ticks> <buttons held>' in o
 
 
 @tool
-def run_until(condition: Annotated[str, Field(description="'hp < 500', 'action == 0', 'level == Red Sea', 'x > -70000', 'live == true', 'u32:0x1D80EC == 1'. Names: tick live scene level screen item question hp hp_max action x y z, or kind:address")],
+def run_until(condition: Annotated[str, Field(description="'hp < 500', 'action == 0', 'level == Red Sea', 'x > -70000', 'live == true', 'enemies == 0', 'enemy3.hp < 500', 'u32:0x1D80EC == 1'. Names: tick live scene level screen item question hp hp_max action x y z enemies enemy<slot>.<field>, or kind:address")],
               ticks: Ticks = 600, held: str = "") -> dict:
     """Play, `held` down, until the condition is true, `ticks` at most."""
     n = game().run_until(condition, ticks, check_held(held))
@@ -176,6 +177,65 @@ def own_menus_picture() -> list:
     ours(game().g, picture=True)
     path = strip([OUT / "logs" / "menu.bmp"], picture("menu"), cols=1, shrink=1, label=False)
     return [str(path), Image(path)]
+
+
+Degrees = Annotated[float, Field(ge=-360, le=360)]
+
+
+@tool
+def place(x: float, y: float, z: float, facing: Annotated[Degrees | None, Field(description="0 is +z, 90 is +x")] = None) -> str:
+    """Put the player somewhere, from the next step; they fall to the ground from there, or out of the level where there
+    is none. y is up; the player is some 1,300 tall."""
+    game().place(x, y, z, None if facing is None else math.radians(facing))
+    return "placed: step some 60 ticks for them to land"
+
+
+@tool
+def enemies() -> list[dict]:
+    """The living enemies that are in the level now (more come as the player gets near): slot, hp, place, facing in
+    degrees, how far away, behaviour (17 comes for the player, 18 closes in, 13 stands; differs by kind), action."""
+    return [e._asdict() | dict(x=round(e.x), y=round(e.y), z=round(e.z), yaw=round(math.degrees(e.yaw)), away=round(e.away))
+            for e in world.enemies(game().g)]
+
+
+@tool
+def set_enemy(slot: Annotated[int, Field(ge=0, lt=world.FOE_MAX)], at: Annotated[list[float] | None, Field(min_length=3, max_length=3, description="x, y, z")] = None,
+              hp: Annotated[int | None, Field(ge=0)] = None, behaviour: Annotated[int | None, Field(ge=0, le=255)] = None,
+              hold: Annotated[bool | None, Field(description="True keeps it standing where it is, false lets it go")] = None) -> list[dict]:
+    """Move an enemy, set its health, switch its behaviour, or hold it. Returns the enemies."""
+    if slot not in [e.slot for e in world.enemies(game().g)]:
+        raise ToolError(f"no living enemy {slot} here now: see enemies")
+    game().enemy(slot, at, hp, behaviour, hold)
+    return enemies()
+
+
+@tool
+def freeze(on: bool) -> str:
+    """Hold the world still, without the pause menu or the on-screen display, to look around with camera. The game
+    goes on, with its own camera, when off."""
+    game().freeze(on)
+    return "frozen: use camera, then screenshot" if on else "goes on"
+
+
+@tool
+def camera(at: Annotated[list[float], Field(min_length=3, max_length=3, description="x, y, z")], yaw: Degrees, pitch: Annotated[float, Field(ge=-89, le=89, description="Down is positive")] = 0,
+           away: Annotated[float, Field(ge=0, description="0: the camera is at `at`. Else it looks at that point from so far: 4000 for the player")] = 0) -> str:
+    """Put the camera anywhere while frozen; screenshot then shows it. yaw 0 looks along +z, 90 along +x."""
+    game().look(tuple(at), math.radians(yaw), math.radians(pitch), away)
+    return "set"
+
+
+@tool
+def left_out() -> dict:
+    """While frozen: is something in view here and yet not drawn, as things at the edges once were in widescreen? Counts
+    the picture's points (every 3rd pixel) that change once the game may leave nothing out. A few are noise."""
+    g = game()
+    if not g.how["pictures"]:
+        raise ToolError("this session draws nothing: start with pictures=True")
+    t0 = g.g.ticks
+    points = world.left_out(g.g)
+    g._played(t0, "")
+    return dict(points=len(points), columns=[min(x for x, _ in points), max(x for x, _ in points)] if points else None)
 
 
 Kind = Literal["u8", "u16", "u32", "i32", "f32"]

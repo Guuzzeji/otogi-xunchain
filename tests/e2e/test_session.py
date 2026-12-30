@@ -112,6 +112,16 @@ def test_mcp_server():
             await call("key", name="f10")
             assert (await call("read_memory", address="0x13D8BA8", kind="f32")).structured_content == {"result": [2000.0]}
             assert json.loads((await call("replay", to_tick=after["tick"])).content[0].text) == after
+            foe = json.loads((await call("enemies")).content[0].text)
+            await call("place", x=after["position"][0], y=after["position"][1] + 200, z=after["position"][2], facing=90)
+            moved = json.loads((await call("set_enemy", slot=foe["slot"], hp=300, hold=True)).content[0].text)
+            assert moved["hp"] == 300
+            await call("set_enemy", error=True, slot=63, hp=1)
+            assert "freeze the world" in (await call("camera", error=True, at=[0, 0, 0], yaw=0)).content[0].text
+            await call("freeze", on=True)
+            await call("camera", at=after["position"], yaw=90, pitch=15, away=4000)
+            assert json.loads((await call("left_out")).content[0].text)["points"] < 50
+            await call("freeze", on=False)
             await call("stop")
 
     asyncio.run(asyncio.wait_for(play(), 100))

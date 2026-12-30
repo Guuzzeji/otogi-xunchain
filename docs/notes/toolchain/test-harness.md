@@ -18,7 +18,7 @@ own disc files; nothing of it is in CI, which has no disc.
   `tests/e2e/run.py` (build and run them on Windows and in WSL), `tests/e2e/session.py` (a play session that is kept,
   replayed and saved as a test), `tests/e2e/mcp_server.py` (the same for an agent; `.mcp.json` starts it),
   `tests/e2e/test_session.py`; menus: `menus.py`, `animation.py`, `test_menus.py`, `test_our_menus.py`,
-  `test_menu_animation.py` (same folder). How to use it all: `.claude/skills/game-testing/SKILL.md`; the agent:
+  `test_menu_animation.py` (same folder); placing things: `world.py`, `sweep.py`, `test_world.py`. How to use it all: `.claude/skills/game-testing/SKILL.md`; the agent:
   `.claude/agents/game-tester.md`.
 - Env: `RECOMP_HARNESS`, `RECOMP_HARNESS_SHOW=1` (show the window), `RECOMP_HARNESS_BLIND=1` (no window, nothing
   drawn), `RECOMP_HARNESS_SIZE=1280x800` (the window), `OTOGI_EXE` (which build the client runs), `OTOGI_APPROVE=1`
@@ -55,7 +55,8 @@ their ids (`map/mNNN`). They come from `menu/message/us/name/stage.msg`: records
 
 ## MCP server
 An agent plays one game at a time through `start`, `step`, `run_until`, `state`, `screenshot`, `record`, `metrics`,
-`speed`, `read_memory`, `write_memory`, `replay`, `save_scenario` and `stop`. It is a thin layer over `Session`, which
+`speed`, `read_memory`, `write_memory`, `place`, `enemies`, `set_enemy`, `freeze`, `camera`, `left_out`, `replay`,
+`save_scenario`, `stop` and those for menus. It is a thin layer over `Session`, which
 keeps every step: `replay(tick)` starts over and plays them again, `save_scenario` writes them as a pytest file.
 - Python packages `mcp` (2.4.1) and `pytest` go in `.venv`; the rest is the standard library. `.mcp.json` runs
   `.venv/Scripts/python.exe`, or `OTOGI_PYTHON` where that is not the path (Linux).
@@ -118,6 +119,22 @@ differences from them are used. `0x13EC300`, `0x13EC308` and `0x13EC9E8` hold on
   far a tick may jump: the game cuts to grey itself when Start is pressed. Pictures repeat exactly on one PC but not
   between graphics cards, so approved runs stay in `logs/e2e/approved` on this PC, made by the first run.
 - An open bug a test shows is marked with `pytest.xfail` after the check that finds it, so only that bug counts.
+
+## Placing things, and the camera sweep
+`world.py` puts the player, enemies and camera where a test wants them (`../core-game/player-enemies-camera.md`); `Session`
+keeps these as steps, so they replay and save.
+
+`left_out(g)` asks whether something in view is not drawn, as in issue #60. With the world frozen it draws three
+pictures: as always, with the game's own view test opened to 2.9 radians (op `V`, read in `sub_00016A80`'s wrap), and as always again.
+Points that differ in the second and not in the third are things the game left out. `sweep.py` does it in 24 directions from the player's
+start and above every enemy, in every level:
+
+2026-12-30, Windows, 16:9, one pass over 29 levels in under two minutes:
+- With the fix for #60: from the player's start nothing is left out in any level. Above enemies, Mountain Gates (1 of 288 views) and Untamed
+  Winds (3 of 96) leave out a few points at the edge. 4:3 does the same there (6 and 2 views), so it is the game's own: a few models
+  reach out of the sphere it tests. The pass over all levels was made with the camera 1,500 above enemies, the numbers here for these two at 3,000.
+- With the fix taken out, `fov` 1: 40 views in Forbidden Mansion, Sea of Fire and Red Sea.
+- It cannot see what is missing for another reason, such as distance, or a mesh that is never drawn.
 
 ## Sound
 No audio device is opened under the harness, so runs are silent. `Game(wav=True)` records what would have played

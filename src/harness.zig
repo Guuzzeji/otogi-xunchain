@@ -24,8 +24,9 @@
 //!   'G' the 18-byte pad that follows, as from a plugged-in pad: only for our menus
 //!   'U' -> u32 length, text: what our menus show (ui.cpp ui_dump); a = 1 also writes logs/menu.bmp
 //!       These four also work while F10 holds the game; 'S' then waits for ever.
+//!   'V' a: the game's test of what is in view takes the view for a / 1000 radians high (0: as always)
 //!   'M' -> the last drawn frame's cost: f32 game ms, f32 render ms, u32 draws, u32 uploads
-//! 'W', 'H', 'N', 'F', 'C', 'K', 'Y' and 'G' answer one zero byte. The connection closing ends the game.
+//! 'W', 'H', 'N', 'F', 'C', 'V', 'K', 'Y' and 'G' answer one zero byte. The connection closing ends the game.
 const std = @import("std");
 const d3d = @import("d3d.zig");
 const host = @import("host.zig");
@@ -40,6 +41,7 @@ pub var on = false;
 pub var period_ms: f64 = 0; // a tick's length on the PC's clock
 pub var swap_from: u32 = 0; // which menu or loop drew the frame
 pub var shots: u32 = 0; // pictures to write of each tick
+pub var cull_fov: f32 = 0; // 'V': not 0: the height, in radians, of what the game takes for the view
 pub var no_pictures = false; // RECOMP_HARNESS_BLIND=1: no window, nothing drawn
 /// What the game's pad reads (XINPUT_GAMEPAD), as a host pad would give it.
 pub var pad: [18]u8 = @splat(0);
@@ -242,6 +244,7 @@ fn serve() !void {
             range_n += 1;
         },
         'N' => srand(a),
+        'V' => cull_fov = @as(f32, @floatFromInt(a)) / 1000,
         'F' => period_ms = @as(f64, @floatFromInt(a)) / 1000,
         'C' => {
             gl_hle.finishDrawing();

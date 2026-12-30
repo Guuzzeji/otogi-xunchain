@@ -79,6 +79,7 @@ class Game:
                 raise GameDied(f"{exe} did not connect: a build without src/harness.zig? see {self.dir / 'otogi.log'}")
         self.timeout, self.tick_s, self.pictures = timeout, 0, pictures
         self.sock.settimeout(timeout)
+        self.held = {}  # address -> bytes, written before every tick (world.hold)
         self.ticks, self.touched = 0, False  # touched: one of our menus may have been opened since the last step
         try:
             self.speed(speed)
@@ -119,6 +120,17 @@ class Game:
         if self.touched and "\n0\tpage\t" in "\n" + self.menus():
             raise ValueError("F10 is open and holds the game: close it first (esc)")
         self.touched = False
+        if self.held:  # one at a time, each with these written again before it
+            out = ()
+            held_now, self.held = self.held, {}
+            try:
+                for _ in range(ticks):
+                    for at, data in held_now.items():
+                        self.write(at, data)
+                    out += self.step(1, held)
+            finally:
+                self.held = held_now
+            return out
         self.sock.settimeout(self.timeout + ticks * self.tick_s)
         out = struct.unpack(f"<{ticks}Q", self._ask("S", ticks, 0, pad_bytes(held), 8 * ticks))
         self.ticks += ticks
@@ -206,6 +218,11 @@ class Game:
             raise ValueError("the keyboard, the mouse and our menus need pictures=True")
         self.touched = True
         return self._ask(op, *a, **kw)
+
+    def cull_fov(self, radians=0):
+        """How high the game takes the view to be when it leaves out what is beside it; 0: as always. The picture
+        itself does not change its angle. 2.9 leaves nothing out."""
+        self._ask("V", round(radians * 1000))
 
     def pages(self):
         """A hash of each 4 KB page of guest RAM."""

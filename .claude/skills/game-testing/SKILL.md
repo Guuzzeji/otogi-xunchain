@@ -15,6 +15,7 @@ Call levels by their names (Forbidden Mansion), never by number.
 |---|---|
 | Did my change break play? | `python tests/e2e/run.py` (builds, all scenarios, Windows and WSL; `--only windows`, `-k pause`) |
 | Does a level still load, play and repeat? | `python tests/e2e/levels.py --level "Red Sea"` (none: all 29) |
+| Does anything in view go missing at the edges? | `python tests/e2e/sweep.py --level "Red Sea"` (none: all 29; `--set fov=1.4`) |
 | Look at a bug, or find one | the `otogi` MCP tools, below |
 | Someone to do that apart | the `game-tester` agent: give it the symptom, the level, and the build |
 
@@ -33,7 +34,10 @@ before that. `levels.py` and pytest alone need `OTOGI_EXE=logs/e2e/build/bin/oto
 5. Menus. The game's own: `state` says the `screen`, the `item` the cursor is on and the `question` asked, and
    `run_until("item == Equip", held=...)` waits for them. Ours (F10, F1): `key("f10")`, `click("Settings")`,
    `own_menus()` for every control's box, `own_menus_picture()` to see it. F10 holds the game: close it before `step`.
-6. `save_scenario(...)` turns the session into `tests/e2e/test_<name>.py`.
+6. Set a scene up instead of walking there: `place` the player, `enemies()` and `set_enemy(...)` to move, hold, weaken
+   or kill one. `freeze(True)`, then `camera(at=player, yaw=..., pitch=15, away=4000)` and `screenshot()` looks at a
+   moment from any side; `left_out()` says whether something in that view is not drawn. `freeze(False)` goes on.
+7. `save_scenario(...)` turns the session into `tests/e2e/test_<name>.py`.
 
 ## Reading what comes back
 
@@ -42,7 +46,8 @@ before that. `levels.py` and pytest alone need `OTOGI_EXE=logs/e2e/build/bin/oto
   a tick while the rest glides are not interpolated.
 - **Hashes.** `state` gives a hash of all the game's variables. Two runs with equal hashes at a tick are the same
   game there, so a difference on screen is in the drawing. Compare builds or settings that way: the same steps with
-  `widescreen` 1 and 0, or with `build="logs/e2e/build-before"` (`zig build -p` that folder from the old commit).
+  `fps` changed, or with `build="logs/e2e/build-before"` (`zig build -p` that folder from the old commit).
+  Not `widescreen` or `fov`: enemies are only made out of view, so another view gives another game.
   A different hash after a change to the game's code or memory is not a bug by itself.
 - **"The game is gone ... stuck".** A wait inside one tick never ended. The note says how such waits are handled;
   first check whether the normal game does it too.

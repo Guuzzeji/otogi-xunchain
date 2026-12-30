@@ -2,7 +2,7 @@
 be played again to any tick, and saved as a test. Standard library only."""
 import operator, os, re, struct, zlib
 from pathlib import Path
-import menus
+import menus, world
 from otogi import ACTION, LEVELS, ROOT, STATE, STICK, DIGITAL, ANALOG, WINDOWS, Game, enter_level, in_scene, position, strip, take_control
 
 BUILD = "logs/e2e/build"
@@ -52,7 +52,8 @@ class Session:
         if not exe.exists():
             raise ValueError(f"{exe} is not built: zig build -p {build}")
         self.how = dict(name=name, level=level, skip_intro=skip_intro, seed=seed, settings=settings or {}, pictures=pictures, show=show, speed=speed, wav=wav, build=build)
-        self.steps = []  # (ticks, held), ("write", at, kind, value), ("key", name, down) or ("click", what)
+        self.steps = []  # (ticks, held), ("write", at, kind, value), ("key", name, down), ("click", what)
+        # or ("place" | "enemy" | "freeze" | "look", ...)
         self.g = Game(name, exe=exe, show=show, pictures=pictures, wav=wav, timeout=60, env=settings_env(settings or {}))
         try:
             if level:
@@ -118,6 +119,32 @@ class Session:
         menus.click(self.g, what)
         self.steps.append(("click", what))
 
+    def place(self, x, y, z, yaw=None):
+        world.place(self.g, x, y, z, yaw, ticks=0)
+        self.steps.append(("place", x, y, z, yaw))
+
+    def enemy(self, slot, at=None, hp=None, behaviour=None, hold=None):
+        """Change what is given of enemy `slot`. hold: True keeps it standing there, False lets it go."""
+        if hold is False:
+            world.release(self.g, slot)
+        if at is not None:
+            world.move(self.g, slot, *at)
+        if hp is not None:
+            world.hurt(self.g, slot, hp)
+        if behaviour is not None:
+            world.behave(self.g, slot, behaviour)
+        if hold:
+            world.hold(self.g, slot)
+        self.steps.append(("enemy", slot, at, hp, behaviour, hold))
+
+    def freeze(self, on):
+        world.still(self.g, on)
+        self.steps.append(("freeze", on))
+
+    def look(self, target, yaw, pitch=0.0, away=0):
+        world.around(self.g, target, yaw, pitch, away)
+        self.steps.append(("look", target, yaw, pitch, away))
+
     def read(self, at, kind="u32", count=1):
         check_range(at, kind, count)
         return struct.unpack(f"<{count}{KINDS[kind]}", self.g.read(at, count * struct.calcsize(KINDS[kind])))
@@ -161,8 +188,9 @@ def check_range(at, kind, count):
 
 def parse_condition(text):
     """'hp < 500', 'action == 8', 'level == Red Sea', 'x > -70000', 'u32:0x1D80EC == 1'
-    -> a test of a Session. Names: tick, live, scene, level, screen, item, question (menus.py), hp, hp_max, action, x, y, z."""
-    m = re.fullmatch(r"\s*([\w:]+)\s*(==|!=|<=|>=|<|>)\s*(.+?)\s*", text)
+    -> a test of a Session. Names: tick, live, scene, level, screen, item, question (menus.py), hp, hp_max, action, x, y, z,
+    enemies (how many live), enemy3.hp (or another field of world.Enemy; not true of one that is not there)."""
+    m = re.fullmatch(r"\s*([\w:.]+)\s*(==|!=|<=|>=|<|>)\s*(.+?)\s*", text)
     if not m:
         raise ValueError(f"{text!r}: want '<what> <op> <value>', like 'hp < 500'")
     what, op, want = m.groups()
@@ -171,6 +199,13 @@ def parse_condition(text):
         at = int(at, 0)
         check_range(at, kind, 1)
         get = lambda s: s.read(at, kind)[0]
+    elif foe := re.fullmatch(r"enemy(\d+)\.(\w+)", what):
+        slot, field = int(foe[1]), foe[2]
+        if field not in world.Enemy._fields:
+            raise ValueError(f"an enemy has {', '.join(world.Enemy._fields)}")
+        get = lambda s: next((getattr(e, field) for e in world.enemies(s.g) if e.slot == slot), float("nan"))
+    elif what == "enemies":
+        get = lambda s: len(world.enemies(s.g))
     elif what in ("x", "y", "z"):
         get = lambda s: position(s.g)["xyz".index(what)]
     elif what in ("screen", "item", "question"):
@@ -182,7 +217,7 @@ def parse_condition(text):
     elif what in ("tick", "live", "level", "hp", "hp_max"):
         get = lambda s: s.g.state()[what]
     else:
-        raise ValueError(f"nothing called {what!r}: tick, live, scene, level, screen, item, question, hp, hp_max, action, x, y, z, or u32:0x1D80EC")
+        raise ValueError(f"nothing called {what!r}: tick, live, scene, level, screen, item, question, hp, hp_max, action, x, y, z, enemies, enemy3.hp, or u32:0x1D80EC")
     if what == "level":
         if want not in LEVELS or op not in ("==", "!="):
             raise ValueError(f"no level {want!r}; there are {', '.join(LEVELS)}")

@@ -155,6 +155,8 @@ export fn sub_00016A80() void {
         ratio.* /= @import("gl_hle.zig").wide();
         const fov: *volatile f32 = @ptrCast(mem32(g_esp + 4));
         fov.* = @min(fov.* * @import("cheats.zig").envScale("RECOMP_FOV"), 2.6);
+        const asked = @import("harness.zig").cull_fov;
+        if (asked != 0) fov.* = asked;
     }
     sub_00016A80_gen();
 }
