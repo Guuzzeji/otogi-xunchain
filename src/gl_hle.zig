@@ -329,9 +329,14 @@ pub fn applyWindow() void {
     setFull(window_mode != 0);
 }
 
-/// Window, context and back buffer. RECOMP_GFX=d3d11 (default), vulkan or gl.
+/// Window, context and back buffer. RECOMP_GFX on Windows: d3d11 (default),
+/// vulkan or gl, ANGLE's backends. On Linux: vulkan asks Mesa for Zink, its GL
+/// on Vulkan, in place of the GPU's own GL driver; anything else is that driver.
 fn glInit() bool {
     if (std.c.getenv("RECOMP_SCALE")) |s| scale = std.math.clamp(std.fmt.parseInt(u32, std.mem.span(s), 10) catch 2, 1, 4);
+    // Mesa reads this when SDL opens the display, so before SDL_Init.
+    const zink = !host.windows and if (std.c.getenv("RECOMP_GFX")) |g| std.ascii.eqlIgnoreCase(std.mem.span(g), "vulkan") else false;
+    if (zink) host.setEnv("MESA_LOADER_DRIVER_OVERRIDE", "zink");
     // ponytail: SDL lives on this thread, not the process's first. Fine on
     // Windows; macOS wants its windows on the main thread, so a port moves
     // the game to a thread of its own instead.
@@ -340,18 +345,27 @@ fn glInit() bool {
         std.debug.print("[GL] SDL_Init failed: {s}\n", .{sdl.SDL_GetError()});
         return false;
     }
-    if (!host.windows) {
-        // Linux: SDL makes the GL ES 3 context (X11 or Wayland), through EGL
-        // so the shader cache can hook into the display.
-        _ = sdl.SDL_SetHint(sdl.SDL_HINT_VIDEO_FORCE_EGL, "1");
-        _ = sdl.SDL_GL_SetAttribute(sdl.SDL_GL_CONTEXT_PROFILE_MASK, sdl.SDL_GL_CONTEXT_PROFILE_ES);
-        _ = sdl.SDL_GL_SetAttribute(sdl.SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-        _ = sdl.SDL_GL_SetAttribute(sdl.SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    if (host.windows) {
+        window = sdl.SDL_CreateWindow(title, @intCast(bbw() * scale), @intCast(480 * scale), windowFlags()) orelse return false;
+    } else {
+        window = sdlWindow();
+        // Zink needs a Vulkan driver. Without one Mesa fails, or draws on the
+        // CPU without a word: either way, start again on the GPU's GL driver.
+        if (zink and (window == null or !onZink())) {
+            std.debug.print("[GL] gfx = vulkan: no Vulkan through Mesa's Zink here ({s}); using OpenGL ES\n", .{if (window == null) sdl.SDL_GetError() else gl.glGetString(gl.GL_RENDERER)});
+            if (window) |w| {
+                _ = sdl.SDL_GL_DestroyContext(sdl.SDL_GL_GetCurrentContext());
+                sdl.SDL_DestroyWindow(w);
+            }
+            sdl.SDL_QuitSubSystem(sdl.SDL_INIT_VIDEO); // Mesa picks its driver again with the next display
+            host.setEnv("MESA_LOADER_DRIVER_OVERRIDE", "");
+            window = if (sdl.SDL_InitSubSystem(sdl.SDL_INIT_VIDEO)) sdlWindow() else null;
+        }
+        if (window == null) {
+            std.debug.print("[GL] GL ES 3 context failed: {s}\n", .{sdl.SDL_GetError()});
+            return false;
+        }
     }
-    // A test runs behind the user's work; RECOMP_HARNESS_SHOW=1 to watch it.
-    const hidden = harness.on and std.c.getenv("RECOMP_HARNESS_SHOW") == null;
-    const flags = sdl.SDL_WINDOW_RESIZABLE | (if (host.windows) 0 else sdl.SDL_WINDOW_OPENGL) | (if (hidden) sdl.SDL_WINDOW_HIDDEN else 0);
-    window = sdl.SDL_CreateWindow("Otogi: Myth of Demons", @intCast(bbw() * scale), @intCast(480 * scale), flags) orelse return false;
     applyWindow();
     if (harness.on) if (std.c.getenv("RECOMP_HARNESS_SIZE")) |s| { // WxH, to test a screen's shape
         var it = std.mem.tokenizeScalar(u8, std.mem.span(s), 'x');
@@ -366,17 +380,41 @@ fn glInit() bool {
     return glInitRest();
 }
 
+const title = "Otogi: Myth of Demons";
+
+/// A test runs behind the user's work; RECOMP_HARNESS_SHOW=1 to watch it.
+fn windowFlags() sdl.SDL_WindowFlags {
+    const hidden = harness.on and std.c.getenv("RECOMP_HARNESS_SHOW") == null;
+    return sdl.SDL_WINDOW_RESIZABLE | if (hidden) sdl.SDL_WINDOW_HIDDEN else 0;
+}
+
+/// Linux: the window with a GL ES 3 context current on it, from SDL (X11 or
+/// Wayland), through EGL so the shader cache can hook into the display.
+fn sdlWindow() ?*sdl.SDL_Window {
+    _ = sdl.SDL_SetHint(sdl.SDL_HINT_VIDEO_FORCE_EGL, "1");
+    _ = sdl.SDL_GL_SetAttribute(sdl.SDL_GL_CONTEXT_PROFILE_MASK, sdl.SDL_GL_CONTEXT_PROFILE_ES);
+    _ = sdl.SDL_GL_SetAttribute(sdl.SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    _ = sdl.SDL_GL_SetAttribute(sdl.SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    const w = sdl.SDL_CreateWindow(title, @intCast(bbw() * scale), @intCast(480 * scale), windowFlags() | sdl.SDL_WINDOW_OPENGL) orelse return null;
+    if (sdl.SDL_GL_CreateContext(w) != null) return w;
+    sdl.SDL_DestroyWindow(w);
+    return null;
+}
+
+/// Is the GL ES in use Mesa's Zink, which draws with Vulkan? Its renderer
+/// name starts "zink Vulkan 1.4(...". Render thread, with a context.
+pub fn onZink() bool {
+    return std.mem.indexOf(u8, std.mem.span(@as([*:0]const u8, gl.glGetString(gl.GL_RENDERER))), "zink") != null;
+}
+
 /// The game paces itself by its vblank; RECOMP_VSYNC (default on, 0 = off)
 /// also waits for the monitor's, so frames do not tear.
 fn vsync() bool {
     return if (std.c.getenv("RECOMP_VSYNC")) |e| e[0] != '0' else true;
 }
 
+/// The rest of the Linux context sdlWindow made.
 fn sdlContext() bool {
-    if (sdl.SDL_GL_CreateContext(window) == null) {
-        std.debug.print("[GL] GL ES 3 context failed: {s}\n", .{sdl.SDL_GetError()});
-        return false;
-    }
     dpy = sdl.SDL_EGL_GetCurrentDisplay();
     if (dpy != null) blobInit();
     shader_record = std.c.getenv("RECOMP_SHADER_RECORD") != null;
@@ -2262,13 +2300,18 @@ fn drawGl(xprim: u32, n: u32, idx: ?[*]align(1) const u16, up: ?[*]const u8, up_
         // 2D at a screen edge reaches the wide buffer's edge (backgrounds, banners, tiled
         // pictures, fades, letterbox bars); one spanning the width that extend2d cannot
         // edit, or that draws a back buffer copy back (it holds the whole buffer), stretches.
+        // A copy not laid on the screen from its left edge (the title's growing ripple) keeps
+        // its 4:3 place and size, but is not cut off at the 4:3 picture's edges.
         // A movie frame stays 4:3 (isMovie).
         if (p.key.rhw != 0 and target_fbo == fbo and wide() > 1 and (xs[0] <= 0.5 or xs[1] >= 639) and !d.tex[0].movie) {
-            const copy = for (d.tex) |t| {
-                if (t.copy or (xs[0] <= 0.5 and xs[1] >= 639 and t.still)) break true;
-            } else false;
-            const ext = if (!copy and idx == null and vp.x == 0 and vp.w == 640) extend2d(src, stride, n, xprim) else null;
-            if (logging) std.debug.print("       edge: copy={} ext={}\n", .{ copy, ext != null });
+            var copy = false;
+            var still = false;
+            for (d.tex) |t| {
+                copy = copy or t.copy;
+                still = still or (xs[0] <= 0.5 and xs[1] >= 639 and t.still);
+            }
+            const ext = if (idx != null or vp.x != 0 or vp.w != 640) null else if (copy and @abs(xs[0]) > 0.5) src[0..bytes] else if (copy or still) null else extend2d(src, stride, n, xprim);
+            if (logging) std.debug.print("       edge: copy={} still={} ext={}\n", .{ copy, still, ext != null });
             if (ext) |e| {
                 src = e.ptr;
                 bytes = @intCast(e.len);

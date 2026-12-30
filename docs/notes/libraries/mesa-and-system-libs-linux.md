@@ -30,6 +30,7 @@ SDL mingw zip. fontconfig picks the UI fonts. SteamOS ships the libraries but no
   on the GPU through WSL's D3D12 (`../linux/`). README: start the launcher with
   `GALLIUM_DRIVER=d3d12 ./otogi-xunchain-linux-x86_64`; `MESA_D3D12_DEFAULT_ADAPTER_NAME=<part of GPU name>` picks a GPU.
 - Environment: the settings menu sets variables through `host.setEnv`; an empty value removes it (`../linux/`).
+- Vulkan: `gfx = vulkan` asks Mesa for Zink, its GL on Vulkan, with a fallback to the GL driver (`../linux/vulkan-on-linux.md`).
 - RmlUi does not fall back for a missing font family on Linux (see rmlui.md).
 - Versions: README requires SDL 3.2 or newer.
 

@@ -66,7 +66,7 @@ With a controller: the d-pad moves, A opens or selects, B goes back, LB and RB s
 
 ### Linux and Steam Deck
 
-The same launcher and game, built for Linux and drawn with your system's OpenGL ES (Mesa).
+The same launcher and game, built for Linux and drawn with your system's OpenGL ES (Mesa). **Settings** > **Graphics** > **Graphics backend** > **Vulkan (Zink)** draws the game with Vulkan instead, through Mesa's Zink driver; if your system has no Vulkan driver the game says so in `otogi.log` and uses OpenGL ES.
 
 > [!WARNING]
 > **Linux is still being tested.** It has run in WSL2 on Windows 11 and in a SteamOS virtual machine, not yet on a real Linux PC or Steam Deck, and controllers on Linux are untested. If you try it, please [open an issue](../../issues/new/choose) for anything that breaks, or say how it went in [Discussions](../../discussions), with your distro, GPU and `setup.log` or `otogi.log`.
@@ -125,7 +125,7 @@ Change them in the launcher's **Settings** page or in game from the pause menu; 
 | `widescreen` | 1 = 16:9, 0 = original 4:3 |
 | `framerate` | 0 = monitor refresh, 30 = original |
 | `vsync` | 1 on, 0 off |
-| `gfx` | `d3d11`, `vulkan` or `gl` (Windows) |
+| `gfx` | Windows: `d3d11`, `vulkan` or `gl`. Linux: `vulkan` (through Mesa's Zink); anything else is OpenGL ES |
 | `texture_filter` | 0 = original, 1 = trilinear, 4 / 8 / 16 = anisotropic (sharper ground at a distance) |
 | `fov` | field of view in stages, times the game's own: 1 to 1.4 |
 | `cam_invert` | 1 = modern right stick, 0 = original |
@@ -160,7 +160,7 @@ Not sure which? Start a discussion; if it turns out to be a bug, it gets moved t
 
 1. **Lift.** The [xboxrecomp](https://github.com/sp00nznet/xboxrecomp) toolkit (vendored in `xboxrecomp/`) finds the game's roughly 6,200 functions and turns each into C.
 2. **Runtime.** The toolkit's libraries stand in for the Xbox kernel, audio processor and USB pads.
-3. **Graphics.** The game's Direct3D 8 calls are replayed on OpenGL ES 3: [ANGLE](https://chromium.googlesource.com/angle/angle) on Direct3D 11, Vulkan or OpenGL on Windows, Mesa on Linux.
+3. **Graphics.** The game's Direct3D 8 calls are replayed on OpenGL ES 3: [ANGLE](https://chromium.googlesource.com/angle/angle) on Direct3D 11, Vulkan or OpenGL on Windows, Mesa on Linux (its OpenGL ES driver, or Zink for Vulkan).
 4. **Host.** Zig: the boot, window and input, function overrides, widescreen, and the launcher; the menus are [RmlUi](https://github.com/mikke89/RmlUi). Everything builds with `zig build`; no Visual Studio needed.
 
 The details are in [`docs/`](docs/README.md): [how the code fits together](docs/notes/CODEBASE.md), and notes on every finding and fix.
