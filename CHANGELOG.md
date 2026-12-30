@@ -7,6 +7,14 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ## [Unreleased]
 
+### Fixed
+- Stage music could go silent, or music and effects could turn into loud noise, in the middle of a stage and stay
+  that way until the next stage (issue #59, reported on a Steam Deck, and most likely the same fault as #41).
+  It was rare and random. The cause found is the game's sound code being run from two threads at once, so a sound
+  setting could land on the wrong sound; that can no longer happen. The muted music was reproduced and is gone
+  with the fix. The loud noise itself was never reproduced, so it is expected to be fixed, not proven.
+  `dispatch_gate = 0` in `settings.ini` puts the old behaviour back if a problem shows up.
+
 ## [0.15.0] - 2026-12-22
 
 ### Added
