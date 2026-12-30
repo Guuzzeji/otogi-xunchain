@@ -12,3 +12,4 @@ Audio goes through the emulated APU and XAudio2. Title music and movie sound pla
 
 ## Details
 - Audio: already worked through the emulated APU and XAudio2 (`RECOMP_AC97_READY`); title music and movie sound play.
+- Stage music muted or turned to noise mid-stage (issues #59, #41): DirectSound's DPC ran beside the game thread; see [dispatch-gate-default.md](dispatch-gate-default.md).

@@ -23,3 +23,4 @@ inline for (.{ "RECOMP_ASYNC_IO", "RECOMP_VBLANK" }) |v| {
 
 ## Details
 - Commit comment: `RECOMP_VBLANK: vblank interrupts, so D3D and the game get frame ticks.`
+- Since `RECOMP_DISPATCH_GATE` is on by default the vblanks come from the toolkit's 60 Hz schedule (600 in 10 s), not the tick; see [dispatch-gate-default.md](dispatch-gate-default.md).
