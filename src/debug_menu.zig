@@ -159,7 +159,7 @@ fn env(name: [*:0]const u8) []const u8 {
 
 pub fn draw(window: *sdl.SDL_Window) void {
     sampleRates();
-    cheats.tick();
+    cheats.liveCommands();
     if (!open_checked) {
         open_checked = true;
         if (std.c.getenv("RECOMP_DEBUG_MENU")) |e| open = e[0] == '1';

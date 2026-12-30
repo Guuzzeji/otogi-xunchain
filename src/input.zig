@@ -166,7 +166,7 @@ fn read(g: *sdl.SDL_Gamepad) pad.Pad {
 /// Read the pads and send them the rumble (render thread, after the events).
 pub fn poll(window: ?*sdl.SDL_Window, menu_open: bool) void {
     if (!bound) rebind();
-    const grab = !menu_open and !settings_menu.open and if (std.c.getenv("RECOMP_MOUSE_CAMERA")) |e| e[0] != '0' else true;
+    const grab = !@import("harness.zig").on and !menu_open and !settings_menu.open and if (std.c.getenv("RECOMP_MOUSE_CAMERA")) |e| e[0] != '0' else true;
     if (grab != captured) {
         captured = grab;
         const ok = sdl.SDL_SetWindowRelativeMouseMode(window, grab);
@@ -181,6 +181,11 @@ pub fn poll(window: ?*sdl.SDL_Window, menu_open: bool) void {
     for (pads) |p| {
         pad.merge(&m, read(p orelse continue));
         any = true;
+    }
+    const harness = @import("harness.zig");
+    if (harness.on) { // the pads plugged into this PC are not the test's
+        m = if (harness.menu_pad) |p| std.mem.bytesToValue(pad.Pad, &p) else .{};
+        any = harness.menu_pad != null;
     }
     // Back+Start opens and closes the pause menu. The game sees neither
     // button from then until both are let go, and no pad while the menu is open.

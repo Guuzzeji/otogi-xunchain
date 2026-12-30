@@ -155,6 +155,8 @@ export fn sub_00016A80() void {
         ratio.* /= @import("gl_hle.zig").wide();
         const fov: *volatile f32 = @ptrCast(mem32(g_esp + 4));
         fov.* = @min(fov.* * @import("cheats.zig").envScale("RECOMP_FOV"), 2.6);
+        const asked = @import("harness.zig").cull_fov;
+        if (asked != 0) fov.* = asked;
     }
     sub_00016A80_gen();
 }
@@ -187,6 +189,84 @@ export fn sub_000167B0() void {
         c.visible += g_eax & 1;
         return;
     }
+}
+
+/// XMVDecoder_GetNextFrame(decoder, surface, *status, *time), stdcall. The trailer asks again
+/// and again until the next picture is due (status 0: not yet); under a test that is a millisecond on.
+extern fn sub_001466A8_gen() void;
+export fn sub_001466A8() void {
+    const harness = @import("harness.zig");
+    const status = arg(3);
+    sub_001466A8_gen();
+    if (harness.stepped and mem32(status).* == 0) harness.spin();
+}
+
+/// XAPI Sleep(ms), stdcall. The sound streamer (0x72DA0, the game's only other
+/// thread) sleeps 33 ms between passes; under a test it waits for the next tick.
+extern fn sub_000E2BB0_gen() void;
+export fn sub_000E2BB0() void {
+    const harness = @import("harness.zig");
+    if (!harness.stepped) return sub_000E2BB0_gen();
+    switch (mem32(g_esp).*) {
+        0x72E2C => harness.soundWait(),
+        0xC82C6, 0x1463F5 => harness.spin(), // the trailer: its first picture, its end
+        else => return sub_000E2BB0_gen(),
+    }
+    ret(0, 4);
+}
+
+/// Whether the sound thread has done what it was asked (this* in ecx) -> al. The
+/// menu polls it in a loop within one tick, so under a test each no is a pass.
+extern fn sub_00072E60_gen() void;
+export fn sub_00072E60() void {
+    const harness = @import("harness.zig");
+    sub_00072E60_gen();
+    if (harness.stepped and g_eax == 0) harness.spin();
+}
+
+/// Stop a stream (this* in ecx): command 3 at +0x1EC, then spins until the sound
+/// thread took it (0) and the state at +0x1E8 is 5. Under a test that thread
+/// waits for the game's, so run its passes here.
+extern fn sub_00072A50_gen() void;
+export fn sub_00072A50() void {
+    const harness = @import("harness.zig");
+    const s = g_ecx;
+    if (!harness.stepped or mem32(s + 0x250).* == 0) return sub_00072A50_gen();
+    mem32(s + 0x1EC).* = 3;
+    while (mem32(s + 0x1E8).* != 5 or mem32(s + 0x1EC).* != 0) harness.spin();
+    ret(1, 0);
+}
+
+/// The loops that wait for the sound chip within a tick: the sound thread's, for a
+/// stream's voice to stop; the game's three, for a sound effect's; DirectSound's,
+/// for a voice it frees to go idle.
+/// Under a test the chip's clock stands still then, so each poll moves it.
+extern fn sub_000728C0_gen() void;
+export fn sub_000728C0() void {
+    if (mem32(g_esp).* == 0x731DA) @import("harness.zig").chipPoll();
+    sub_000728C0_gen();
+}
+extern fn sub_0006EDF0_gen() void;
+export fn sub_0006EDF0() void {
+    switch (mem32(g_esp).*) {
+        0x6EECE, 0x6EF27, 0x6EF6C => @import("harness.zig").chipPoll(),
+        else => {},
+    }
+    sub_0006EDF0_gen();
+}
+extern fn sub_0012D13B_gen() void;
+export fn sub_0012D13B() void {
+    if (mem32(g_esp).* == 0x12DC1F) @import("harness.zig").chipPoll();
+    sub_0012D13B_gen();
+}
+
+/// Read the pads. Leaving the pause menu, the game reads them in a loop (0xC87D0)
+/// until the button is up, all within one tick: a test's pad lets go there.
+extern fn sub_0002FB90_gen() void;
+export fn sub_0002FB90() void {
+    const harness = @import("harness.zig");
+    if (harness.on and mem32(g_esp).* == 0xC87DA) harness.pad = @splat(0);
+    sub_0002FB90_gen();
 }
 
 // ── XAPI input (XPP section) ────────────────────────────────────────────────
@@ -263,6 +343,8 @@ var pad_packet: u32 = 0;
 export fn sub_0016EC54() void {
     var report: [20]u8 = undefined;
     _ = usb_gamepad_report(@intCast(arg(1) -% 1), &report, report.len);
+    const harness = @import("harness.zig");
+    if (harness.on and !harness.keys) report[2..20].* = harness.pad;
     @import("pad.zig").hostPad(report[2..20]);
     if (!std.mem.eql(u8, &pad_last, report[2..20])) {
         pad_last = report[2..20].*;

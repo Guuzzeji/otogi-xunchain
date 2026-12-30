@@ -8,10 +8,18 @@ void sub_000E571D(void) {}  /* XAPI DVD media check */
 void sub_000FA2A0(void) {}  /* D3D_BlockOnTime */
 extern void sub_000FA0C0_gen(void);  /* D3D pushbuffer kick: no PFB flush wait */
 extern void sub_000C81A0_gen(void);  /* game: XMV movie step (RECOMP_NO_MOVIE skips) */
+extern void sub_001466A8_gen(void);  /* XMVDecoder_GetNextFrame: moves a test's clock while it waits */
 extern void sub_000E983E_gen(void);  /* D3DXMatrixPerspectiveFovLH: widescreen aspect, fov */
 extern void sub_000167B0_gen(void);  /* game: sphere-in-frustum test, counted per call site */
 extern void sub_00016A80_gen(void);  /* game: cull planes of the stage camera: widescreen ratio, fov */
 extern void sub_00044060_gen(void);  /* game: pad read; camera speed and mouse on the right stick */
+extern void sub_000E2BB0_gen(void);  /* XAPI Sleep: the sound thread keeps step with a test's ticks */
+extern void sub_00072E60_gen(void);  /* game: is the sound thread done? polled in a loop (0x78037) */
+extern void sub_00072A50_gen(void);  /* game: stop a stream and spin until the sound thread has */
+extern void sub_000728C0_gen(void);  /* game: is a stream's voice still playing? polled in a loop (0x731DA) */
+extern void sub_0006EDF0_gen(void);  /* game: does a sound effect still play? polled in 0x6EEA0, 0x6EEF0, 0x6EF50 */
+extern void sub_0002FB90_gen(void);  /* game: read the pads; polled in a loop (0xC87DA) until the button is let go */
+extern void sub_0012D13B_gen(void);  /* DirectSound: is a voice off the chip yet? polled in a loop (0x12DC1F) */
 
 /* src/manual.zig: XAPI input */
 void sub_0016E924(void) {}  /* XInitDevices */

@@ -992,6 +992,9 @@ BOOLEAN __stdcall xbox_KeConnectInterrupt(PXBOX_KINTERRUPT Interrupt);
 /* KeTickCount - exported as a data pointer, not a function */
 extern volatile ULONG xbox_KeTickCount;
 
+/* A test harness's clock in ns, 0 = off (kernel_hal.c). */
+extern volatile uint64_t g_xbox_virtual_ns;
+
 /* ============================================================================
  * Xbox Identity & Stubs (kernel_xbox.c)
  * ============================================================================ */

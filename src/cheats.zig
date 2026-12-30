@@ -71,7 +71,7 @@ extern "c" fn remove([*:0]const u8) c_int;
 /// ungod, magic, kill, all, clear, give, status, far <x>, fog <x> (draw and fog
 /// distance), cull (last frame's frustum tests), set <key> <value> (settings.ini
 /// as the settings page sets it). Results go to the log.
-fn liveCommands() void {
+pub fn liveCommands() void {
     const f = fopen("logs/cheat", "rb") orelse return;
     var buf: [512]u8 = undefined;
     const n = fread(&buf, 1, buf.len, f);
@@ -116,9 +116,9 @@ fn liveCommands() void {
     }
 }
 
-/// Every shown frame, menu open or not.
+/// The end of every Swap, on the game thread: between two of the game's steps,
+/// so it never writes in the middle of one.
 pub fn tick() void {
-    liveCommands();
     if (god and p32(HP_MAX).* > 0) {
         const max: f32 = @floatFromInt(p32(HP_MAX).*);
         pf(HP).* = max;

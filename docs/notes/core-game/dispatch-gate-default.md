@@ -180,6 +180,8 @@ runs, the soak, the matched boots and the last Linux run used the tree as commit
   1,000 in m002 while `[READ]` lines for the stream go on.
 
 ## Open
+- Test runs stepped by a script keep the gate off, as their threads take turns; those on the PC's clock have it on
+  (`../toolchain/test-harness.md`, 2026-12-30).
 - The loud noise of #59 was never reproduced, with or without the gate. What is shown: the race exists, it puts
   voice writes on the wrong voice, that mutes the music, and the gate closes it. That the noise is the same race
   with a different write is the likely reading, not a measurement.

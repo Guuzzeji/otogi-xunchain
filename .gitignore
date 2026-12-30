@@ -14,3 +14,4 @@ zig-pkg/
 otogi.log
 debug_menu.ini
 shader_cache/
+__pycache__/

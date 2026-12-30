@@ -1064,6 +1064,13 @@ static void xbox_update_tick_count(void)
 LARGE_INTEGER __stdcall xbox_KeQueryPerformanceCounter(void)
 {
     LARGE_INTEGER counter;
+    if (g_xbox_virtual_ns) {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        counter.QuadPart = (LONGLONG)(g_xbox_virtual_ns / 1000000000ull) * f.QuadPart
+                         + (LONGLONG)(g_xbox_virtual_ns % 1000000000ull) * f.QuadPart / 1000000000LL;
+        return counter;
+    }
     QueryPerformanceCounter(&counter);
     return counter;
 }
@@ -1125,6 +1132,11 @@ VOID __stdcall xbox_KeQuerySystemTime(PLARGE_INTEGER CurrentTime)
 
     if (!CurrentTime)
         return;
+
+    if (g_xbox_virtual_ns) {   /* from 2002-01-01 */
+        CurrentTime->QuadPart = 126543168000000000LL + (LONGLONG)(g_xbox_virtual_ns / 100);
+        return;
+    }
 
     InitOnceExecuteOnce(&s_time_once, anchor_system_time, NULL, NULL);
     QueryPerformanceCounter(&now);
@@ -1774,11 +1786,21 @@ ULONGLONG __stdcall xbox_KeQueryInterruptTime(void)
  * ========================================================================= */
 #define XBOX_TSC_HZ 733333333ull
 
+/* A test harness's clock, ns since boot; 0 = off, the host's clocks. While it
+ * is set every clock the guest reads comes from it, so time passes only when
+ * the harness moves it and two runs read the same times. */
+volatile uint64_t g_xbox_virtual_ns = 0;
+
 uint64_t xbox_ReadTimeStampCounter(void)
 {
     static LARGE_INTEGER freq;
     static LARGE_INTEGER origin;
     LARGE_INTEGER now;
+    uint64_t virt = g_xbox_virtual_ns;
+
+    if (virt)
+        return virt / 1000000000ull * XBOX_TSC_HZ
+             + virt % 1000000000ull * XBOX_TSC_HZ / 1000000000ull;
 
     if (freq.QuadPart == 0) {
         QueryPerformanceFrequency(&freq);
