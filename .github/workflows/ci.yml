@@ -58,6 +58,7 @@ jobs:
           grep -q "^## \[$version\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section for $version"; exit 1; }
 
       - name: Build the Windows launcher and test
+        shell: bash # PowerShell splits -Dui-lib=....lib at the dot
         run: zig build setup test -Dui-lib=zig-out/lib/launcher_ui.lib
 
       - uses: actions/upload-artifact@v4
