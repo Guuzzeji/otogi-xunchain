@@ -191,9 +191,11 @@ extern "C" int ui_pad(int i, int b) {
 }
 
 // Focus the first control, with the focus ring (the page just opened: lay it
-// out first, its controls were hidden).
+// out first, its controls were hidden, and fit its picture, which moves them).
 extern "C" void ui_focus_first(int i) {
     if (!doc[i]) return;
+    ctx[i]->Update();
+    fitPictures(ctx[i]);
     ctx[i]->Update();
     doc[i]->Focus();
     focusFirst(i);

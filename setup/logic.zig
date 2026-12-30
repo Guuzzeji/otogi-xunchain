@@ -400,7 +400,11 @@ fn kbMapRml(w: *std.Io.Writer) !void {
     try w.print("<div class=\"kbmap fit\" data-w=\"79\" data-h=\"{d}\" data-fill=\"{d}\"><div class=\"kblist\" style=\"top: {d}em;\">", .{ kb_height + 2.4 + 3 * 4.6 + 2.6, kb_map_height, kb_height + 2.4 });
     for (0..8) |r| for (kb_cols) |col| {
         const id = controls[col[r]].id;
-        try w.print("<div class=\"btn kcall\" id=\"kb-key_{s}\" data-light=\"key_{s}\" onclick=\"bind:key_{s}\"><span class=\"act\">{s}</span><span class=\"kv\" id=\"bind-key_{s}\"></span></div>", .{ id, id, id, controls[col[r]].label, id });
+        try w.print("<div class=\"btn kcall\" id=\"kb-key_{s}\" data-light=\"key_{s}\" onclick=\"bind:key_{s}\"{s}><span class=\"act\">{s}</span><span class=\"kv\" id=\"bind-key_{s}\"></span></div>", .{
+            id,                                                            id,                     id,
+            // RmlUi's arrow keys stay in a box that scrolls: the last row leads on to the mouse buttons.
+            if (r == 7) " style=\"nav-down: #opt-mouse_left-a;\"" else "", controls[col[r]].label, id,
+        });
     };
     try w.writeAll("</div><div class=\"kbd\">");
     for (kb_rows) |row| {
@@ -545,7 +549,9 @@ pub fn formRml(w: *std.Io.Writer, es: []const Entry, modes: []const [12:0]u8, re
                 var listed = false;
                 for (k.?.opts) |o| {
                     listed = listed or std.mem.eql(u8, o.v, e.value);
-                    try w.print("<div class=\"chip\" id=\"opt-{f}-{s}\" onclick=\"set:{f}\" value=\"{s}\">{s}</div>", .{ key, o.v, key, o.v, o.label });
+                    // Up from the first mouse row, back into the key list (kbMapRml).
+                    const up = if (std.mem.eql(u8, e.key, "mouse_left")) " style=\"nav-up: #kb-key_rs_right;\"" else "";
+                    try w.print("<div class=\"chip\" id=\"opt-{f}-{s}\" onclick=\"set:{f}\" value=\"{s}\"{s}>{s}</div>", .{ key, o.v, key, o.v, up, o.label });
                 }
                 if (!listed) try w.print("<div class=\"chip\" id=\"opt-{f}-{f}\" onclick=\"set:{f}\" value=\"{f}\">{f}</div>", .{ key, esc(e.value), key, esc(e.value), esc(e.value) });
                 try w.writeAll("</div>");

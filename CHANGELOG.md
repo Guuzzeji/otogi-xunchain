@@ -11,6 +11,9 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 - Enemies and objects near the left and right of the screen no longer pop in and out in widescreen or with a
   higher field of view (#60): the game was still deciding what to draw for a 4:3 picture.
 - The debug menu's (F1) Memory and Cheats tabs open again.
+- In Settings, the Keyboard tab's mouse buttons and Reset can be reached with a controller or the arrow keys, in the
+  pause menu (F10) and the launcher.
+- The pause menu's Keyboard tab no longer opens with its first row half hidden.
 
 ## [0.15.0] - 2026-12-22
 
