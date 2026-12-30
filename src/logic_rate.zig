@@ -59,12 +59,11 @@ fn turn(to: f64) void {
 
 /// Where Swap returns to in a question box: a loop of its own, inside a level too.
 const QUESTION = 0xB0046;
-var in_level = false;
+var in_level = false; // kept at 30 too: a test may change the rate in mid-level
 
 /// A level from its loading to its end.
 extern fn sub_00042DE0_gen() void;
 export fn sub_00042DE0() void {
-    if (!on) return sub_00042DE0_gen();
     in_level = true;
     turnTo(play);
     sub_00042DE0_gen();
@@ -75,7 +74,6 @@ export fn sub_00042DE0() void {
 /// The story told before and after play, a loop of its own.
 extern fn sub_0001B8B0_gen() void;
 export fn sub_0001B8B0() void {
-    if (!on) return sub_0001B8B0_gen();
     in_level = false;
     turnTo(30);
     sub_0001B8B0_gen();

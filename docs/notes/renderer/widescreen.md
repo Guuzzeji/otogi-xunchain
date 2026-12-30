@@ -94,7 +94,7 @@ Title ripples not cut off or stretched (Keep the title's ripple whole in widescr
 2026-12-30, Windows, d3d11, 853x480, the title ripples; in WSL2 the scenarios pass too:
 - New Game: the step at column 745/746 was up to 35 (ticks 595-613), now 8 or less. Load Game: 37 before, nothing
   at that column now. The Start ripple no longer jumps at tick 419. 640x480 is the same to the last pixel (48 ticks of New Game, 60 of Start).
-- `test_title_ripple[16-9]` fails without the fix (a cut at column 746) and passes with it. All 41 scenarios pass.
+- With the scripted play tests (`tests/e2e/test_menu_animation.py`, a separate pull request): `test_title_ripple[16-9]` fails without the fix (a cut at column 746) and passes with it. All 41 scenarios pass.
 - In the Heavens, Tower of Water and Forbidden Mansion in 16:9 (in play, and the pause menu of the last two) are the
   same to the last pixel as before, 50 pictures.
 

@@ -92,6 +92,11 @@ Loading must have play's step: each model node copies it. With loading at 30 the
 - Enemies change state at the same age to the tick (Forest of Wind: 65, 85, 105, 125) and cover the same ground.
 - A rumble pattern of one second: 1.0 s at each rate, 0.5 s raw.
 
+`rates.py` fights, 5 seeds, first second, against 30 (2026-12-30, #71 to #75 merged). Enemies' turning, raw / 60 / 72: Sea of Fire
++14 / -2 / +13%, Eternal Night +56 / 0 / -14%, Untamed Winds +91 / +7 / -6%. Falling stays off in places: Untamed Winds +21 / +18% at 60 / 72,
+Sea of Fire -21% at 72, Eternal Night -14% a second at both. Before `in_level` was kept at 30 too, these fights stayed at 30 and only took more
+steps, corrected or not (raw and 60 came out the same): older results of them mean nothing.
+
 Comparing fights needs care: random numbers come in another order, so an enemy picks another move, and one hit changes
 the rest. The game also reseeds in some levels, so `seed` alone gives the same fight again: move the player first.
 `rates.py` fights switch the rate mid-level, where the player's table keeps the old step: do not read the player's own

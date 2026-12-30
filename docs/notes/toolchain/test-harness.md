@@ -213,16 +213,21 @@ render thread draws, so they never write in the middle of a game step.
 
 2026-12-30, with the menu tests: Windows 40 passed and 1 known bug (138 s), WSL 39, 1 known bug and 1 skipped (198 s), at
 the same time, up to 6 games each; all 29 levels again on Windows. The known bug was the title ripple in 16:9
-(`../renderer/widescreen.md`), the same on both; fixed since. Before this, WSL's pictures were all black and nobody had looked
+(`../renderer/widescreen.md`), the same on both; fixed since (#74). Before this, WSL's pictures were all black and nobody had looked
 (`../linux/renderer-and-wslg.md`): earlier Linux results hold for the game's values only.
 
-2026-12-30, with `test_world.py` and the ripple fixed: Windows 46 passed (82 s), WSL 45 and 1 skipped (152 s), no known bugs; all 29
+2026-12-30, with `test_world.py` and the ripple fix (#74): Windows 46 passed (82 s), WSL 45 and 1 skipped (152 s), no known bugs; all 29
 levels again on Windows. The title's approved pictures were made anew, as the ripple after Start changed.
 
-2026-12-30, merged with main (the DISPATCH gate, the bottom row and the right column) and with the sound, interruption, past bug and
+2026-12-30, still with the ripple fix, merged with main (the DISPATCH gate, the bottom row and the right column) and with the sound, interruption, past bug and
 speed tests: Windows 60 passed (115 s), WSL 59 and 1 skipped (196 s), at the same time. The approved pages between stages were made
 anew on both: main's bottom row fix stretches the lower band by a pixel (only rows below 352 differ).
 All 29 levels again on Windows, and the sweep as before: 27 clean, the same 1 and 3 views in Mountain Gates and Untamed Winds.
+
+2026-12-30, #71 to #75 merged together: Windows 60 passed (135 s), WSL 59 and 1 skipped (234 s), at the same time; the 44 approved
+pictures of WSL are the same to the byte as before. Windows: 29 levels twice at 30 and at 60, the sweep as before, `perf.py bench`
+not slower. WSL with `RECOMP_GFX=vulkan`: Forbidden Mansion on Zink (software Vulkan) looks as on OpenGL ES (0.3 of 255 apart), and the
+fallback works. A new checkout's folder in WSL has no approved pictures: its first run approves what it sees.
 
 ### The agent, on a known bug
 2026-12-30, Windows: `game-tester` got a player's words ("things at the edges vanish in widescreen") and a build without

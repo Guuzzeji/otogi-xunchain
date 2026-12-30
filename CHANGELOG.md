@@ -8,6 +8,10 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 ## [Unreleased]
 
 ### Added
+- Linux and Steam Deck: **Vulkan**. Settings > Graphics > Graphics backend > **Vulkan (Zink)** (`gfx = vulkan`) draws
+  the game with Vulkan, through Mesa's Zink driver, in place of OpenGL ES. It applies at the next start. If the
+  system has no Vulkan driver the game uses OpenGL ES and says so in `otogi.log`. It has run in WSL2 on a software
+  Vulkan driver only: not yet on a real GPU or a Steam Deck, so it is not known to be faster (discussion #62).
 - **Experimental:** run the game itself at 60 or 72 steps a second instead of 30 (Discussion #44), with "Game steps a
   second" in Settings. Buttons answer sooner and moves are truly smoother, not blended. The game was made for 30, so
   enemies, effects and physics were corrected one by one to keep their speed; some may still be off. It is 30 unless you
@@ -16,6 +20,9 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
   report about slow spots.
 
 ### Fixed
+- Linux and Steam Deck: the full metrics overlay said "Direct3D 11" although the game draws with the system's
+  OpenGL ES there; it now says "OpenGL ES", or "Vulkan (Zink)". The Graphics backend setting showed Windows's
+  three choices, which did nothing on Linux; it now has Linux's own two (discussion #62).
 - Stage music could go silent, or music and effects could turn into loud noise, in the middle of a stage and stay
   that way until the next stage (issue #59, reported on a Steam Deck, and most likely the same fault as #41).
   It was rare and random. The cause found is the game's sound code being run from two threads at once, so a sound
@@ -33,6 +40,8 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
   that is already down when the launcher comes back, or when it starts, now does nothing until it is let go.
 - The thin strip at the right edge of the screen is gone: menu backgrounds stopped a pixel short of it, and on a
   16:9 screen the whole picture was one column narrow.
+- In widescreen, the ripple over the title screen (after Start, New Game or Load Game) spreads over the whole picture. It
+  was cut off in a straight line near the right side, then jumped.
 - The thin line along the bottom of the screen is gone: the menus' lower band stopped a row short of the edge (an
   orange line under the Load and stage menus), and the title screen and main menu had a bright line under their
   black border.
@@ -42,8 +51,6 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 - In Settings, the Keyboard tab's mouse buttons and Reset can be reached with a controller or the arrow keys, in the
   pause menu (F10) and the launcher.
 - The pause menu's Keyboard tab no longer opens with its first row half hidden.
-- In widescreen, the ripple over the title screen (after Start, New Game or Load Game) spreads over the whole picture. It
-  was cut off in a straight line near the right side, then jumped.
 
 ## [0.15.0] - 2026-12-22
 
