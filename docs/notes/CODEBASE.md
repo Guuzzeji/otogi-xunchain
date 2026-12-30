@@ -62,6 +62,8 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
 4. Render thread (`renderThread`): draws in-between frames blended from the last two game frames (when
    `framerate` > 30), then the frame itself, then the menus and overlay (`blitWindow`, RmlUi), then presents.
    It also pumps SDL events and polls the pads (`input.poll`); the game thread reads the last pad state.
+   While the pause menu or the F1 menu's Pause holds the frame (`debug_menu.holdFrame`), it shows that frame again
+   and holds the sound chip with it (`mcpx_apu_host_pause`).
 5. Read-backs (a game lock of a GPU-only surface) make the game thread wait while the render thread draws what
    is recorded so far (`serveSync`).
 

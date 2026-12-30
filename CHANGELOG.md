@@ -8,6 +8,8 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 ## [Unreleased]
 
 ### Fixed
+- The pause menu (F10, or Back+Start) now pauses the sound with the game. Before, the music played on for a few
+  seconds and looping sounds such as fire never stopped. The music picks up where it left off when you resume.
 - Launcher, with a controller: the logs (Install > Log, Help & logs) and pages longer than the screen could not be
   scrolled, so on a Steam Deck most of a log was out of reach. The right stick now scrolls: the page while you are on
   a button, the log once you move onto it with the d-pad (it gets a gold outline). The button hints show **RS Scroll**
