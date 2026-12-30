@@ -11,18 +11,26 @@
 //!   'H' hash b bytes at a after every tick, with the ranges before; a = b = 0 clears
 //!   'P' -> a hash (u64) of each 4 KB page of guest RAM
 //!   'N' seed the game thread's rand() with a
-//!   'F' a = 1: do not wait for 30 Hz; 0: do
-//! 'W', 'H', 'N' and 'F' answer one zero byte. The connection closing ends the game.
+//!   'F' a tick lasts a microseconds: 33333 is the game's speed, more is slow motion,
+//!       0 (the start) as fast as it runs. Only the wait changes, never the game
+//!   'C' write a pictures of every tick from now on (0: none), logs/shot_<tick>_<i>of<a>.bmp:
+//!       the last is the tick's own, the ones before it blended from the tick before.
+//!       Answers once all the ticks so far are drawn and written
+//!   'M' -> the last drawn frame's cost: f32 game ms, f32 render ms, u32 draws, u32 uploads
+//! 'W', 'H', 'N', 'F' and 'C' answer one zero byte. The connection closing ends the game.
 const std = @import("std");
 const d3d = @import("d3d.zig");
 const host = @import("host.zig");
+const gl_hle = @import("gl_hle.zig");
 
 const ram = 0x4000000;
 const tick_ns = 1_000_000_000 / 30;
 const Range = struct { at: u32, len: u32 };
 
 pub var on = false;
-pub var fast = false; // Swap does not wait for its 30 Hz slot
+pub var period_ms: f64 = 0; // a tick's length on the PC's clock
+pub var shots: u32 = 0; // pictures to write of each tick
+pub var no_pictures = false; // RECOMP_HARNESS_BLIND=1: no window, nothing drawn
 /// What the game's pad reads (XINPUT_GAMEPAD), as a host pad would give it.
 pub var pad: [18]u8 = @splat(0);
 
@@ -63,7 +71,10 @@ pub fn soundWait() void {
     sound_esp = g_esp;
     sound_live = &g_esp;
     mtx.wakeAll();
-    while (!sound_go) mtx.wait(100);
+    while (!sound_go) {
+        mtx.wait(100);
+        gameStuck();
+    }
     sound_go = false;
     sound_parked = false;
 }
@@ -96,6 +107,7 @@ pub fn start(the_io: std.Io) !void {
     writer = .init(stream, io, &wbuf);
     g_xbox_virtual_ns = 1_000_000_000;
     on = true;
+    no_pictures = std.c.getenv("RECOMP_HARNESS_BLIND") != null;
     std.debug.print("[HARNESS] on, port {s}\n", .{port});
 }
 
@@ -110,15 +122,33 @@ pub fn tick() void {
         writer.interface.writeInt(u64, h.final(), .little) catch gone();
         left -= 1;
     }
+    @atomicStore(f64, &tick_at, 0, .monotonic);
     while (left == 0) serve() catch gone();
+    game_esp = g_esp;
+    game_live = &g_esp;
+    @atomicStore(f64, &tick_at, host.nowMs(), .monotonic);
 }
 
 /// Where: the return addresses on its stack, innermost first.
 fn soundStuck() void {
-    const now = if (sound_live) |p| p.* else sound_esp;
-    std.debug.print("[HARNESS] the sound thread is stuck:", .{});
+    stack("sound", if (sound_live) |p| p.* else sound_esp, sound_esp);
+}
+
+/// Asked by the sound thread while it waits: once if a tick takes over 5 s.
+fn gameStuck() void {
+    const t0 = @atomicLoad(f64, &tick_at, .monotonic);
+    if (t0 == 0 or host.nowMs() - t0 < 5000) return;
+    @atomicStore(f64, &tick_at, 0, .monotonic);
+    stack("game", game_live.?.*, game_esp + 0x100);
+}
+var tick_at: f64 = 0; // the PC's time when the game thread went back to work
+var game_esp: u32 = 0;
+var game_live: ?*volatile u32 = null;
+
+fn stack(who: []const u8, now: u32, end: u32) void {
+    std.debug.print("[HARNESS] the {s} thread is stuck:", .{who});
     var at = now;
-    while (at < sound_esp) : (at += 4) {
+    while (at < end) : (at += 4) {
         const v = d3d.mem32(at);
         if (v > 0x11000 and v < 0x173000) std.debug.print(" {X}", .{v});
     }
@@ -192,7 +222,17 @@ fn serve() !void {
             range_n += 1;
         },
         'N' => srand(a),
-        'F' => fast = a != 0,
+        'F' => period_ms = @as(f64, @floatFromInt(a)) / 1000,
+        'C' => {
+            gl_hle.finishDrawing();
+            shots = @min(a, 8);
+        },
+        'M' => {
+            gl_hle.finishDrawing();
+            const s = gl_hle.last;
+            for ([_]u32{ @bitCast(s.work_ms), @bitCast(s.render_ms), s.draws, s.uploads }) |v| try w.writeInt(u32, v, .little);
+            return;
+        },
         else => return error.BadRequest,
     }
     try w.writeByte(0);

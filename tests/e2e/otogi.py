@@ -7,7 +7,7 @@
 
 Each run plays in logs/e2e/<name>: its own saves and log, never the player's.
 """
-import atexit, os, shutil, socket, struct, subprocess, time
+import atexit, os, re, shutil, socket, struct, subprocess, zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,8 +38,9 @@ class GameDied(Exception):
 
 
 class Game:
-    def __init__(self, name="run", exe=None, saves=None, fast=True, show=False, wav=False, timeout=120, env=None):
-        """Always silent. wav=True records what would have played to <dir>/audio.wav
+    def __init__(self, name="run", exe=None, saves=None, speed=0, show=False, pictures=True, wav=False, timeout=120, env=None):
+        """Hidden unless show=True. speed: see speed(). pictures=False draws nothing, for
+        gameplay checks: the fastest. Always silent. wav=True records what would have played to <dir>/audio.wav
         (48 kHz stereo, about 1,600 samples a tick from the first tick)."""
         self.dir = ROOT / "logs" / "e2e" / name
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -58,6 +59,8 @@ class Game:
                  RECOMP_WINDOW="0", RECOMP_SCALE="1", RECOMP_NO_MOVIE="1")
         if show:
             e["RECOMP_HARNESS_SHOW"] = "1"
+        if not pictures:
+            e["RECOMP_HARNESS_BLIND"] = "1"
         if wav:
             e["RECOMP_AUDIO_WAV"] = "audio.wav"
         e.update(env or {})
@@ -74,8 +77,7 @@ class Game:
         self.sock.settimeout(timeout)
         self.ticks = 0
         try:
-            if fast:
-                self._ask("F", 1)
+            self.speed(speed)
         except GameDied:
             self.proc.kill()
             raise
@@ -113,6 +115,47 @@ class Game:
         out = struct.unpack(f"<{ticks}Q", self._ask("S", ticks, 0, pad_bytes(held), 8 * ticks))
         self.ticks += ticks
         return out
+
+    def run_until(self, when, ticks=600, held=""):
+        """Step until when(self) is true, `ticks` at most; how many it took."""
+        for n in range(ticks + 1):
+            if when(self):
+                return n
+            self.step(1, held)
+        raise GameDied(f"waited {ticks} ticks, until tick {self.ticks}; see {self.dir / 'otogi.log'}")
+
+    def speed(self, times):
+        """1 is the game's own speed, 1/4 slow motion, 0 as fast as it runs. The game
+        plays the same at any speed: only the wait between ticks changes."""
+        self._ask("F", round(1e6 / 30 / times) if times else 0)
+
+    def record(self, ticks, held="", per_tick=1, every=1):
+        """step() that also takes `per_tick` (1 to 8) pictures of each tick, or of one tick in
+        `every` -> their files in order. The last of a tick is the game's own; those before it are blended from the
+        tick before, as the in-between frames of a high frame rate are."""
+        for f in (self.dir / "logs").glob("shot_*.bmp"):
+            f.unlink()
+        for _ in range(ticks // every):
+            if every > 1:
+                self.step(every - 1, held)
+            self._ask("C", per_tick)
+            self.step(ticks if every == 1 else 1, held)
+            self._ask("C", 0)
+            if every == 1:
+                break
+        return sorted((self.dir / "logs").glob("shot_*.bmp"), key=lambda f: [int(n) for n in re.findall(r"\d+", f.name)])
+
+    def screenshot(self, path):
+        """Runs one tick and saves its picture as a PNG."""
+        return strip(self.record(1), path, cols=1, shrink=1, label=False)
+
+    def metrics(self):
+        """What the last frame cost on this PC."""
+        return dict(zip(("game_ms", "render_ms", "draws", "uploads"), struct.unpack("<ffII", self._ask("M", answer=16))))
+
+    def state(self):
+        return dict(tick=self.ticks, level=next((n for n, i in LEVELS.items() if i == self.u32(STAGE)), None),
+                    live=live(self), hp=self.f32(HP), hp_max=self.u32(HP_MAX), camera=[round(v, 1) for v in struct.unpack("<3f", self.read(*EYE))])
 
     def read(self, at, n):
         return self._ask("R", at, n, answer=n)
@@ -159,6 +202,8 @@ STAGE = 0x13DAC08  # story stage; the hub opens on it
 EXIT = 0x1D80EC  # -1 while a stage runs; 1 asks to leave for the hub
 HP, HP_MAX = 0x13D8BA8, 0x13D8BB0
 PLAYER = (0x13C91D0, 0x10800)  # the player object, HP and magic in it
+POS = 0x13C9210  # the player's x, y (up), z: 3 f32
+ACTION = 0x13D3518  # 0 standing, 8 a light attack
 EYE = (0x1386AB4, 12)  # the camera's position
 # All the game's variables: player, enemies, world, menus. Left out: 0x13EB000 and
 # 0x1485000, whose pages hold the save file's time, from the PC's clock.
@@ -173,6 +218,25 @@ LEVELS = {name: i for i, name in enumerate((
     "A Chilled Moon", "Eternal Night", "Darkfire Cave", "Golem's Ravine", "Inner Sanctum",
     "Red Sea", "Lair of Fire", "Canyon of Death", "Forest of Wind", "Spirit Tower"))}
 LEVELS |= {"Valley of Prayer": 185, "Sealed Palace": 25, "Ethereal Palace": 26, "In the Heavens": 27}
+
+
+def live(g):
+    """In a level, with the player in it."""
+    return g.u32(HP_MAX) != 0 and g.u32(EXIT) == 0xFFFFFFFF
+
+
+def position(g):
+    return struct.unpack("<3f", g.read(POS, 12))
+
+
+def take_control(g):
+    """From a level's first live tick: skip its opening shots, then push the stick until
+    the player walks. Leaves them standing."""
+    g.step(60)
+    g.step(4, "start")
+    x, _, z = position(g)
+    g.run_until(lambda g: abs(position(g)[0] - x) + abs(position(g)[2] - z) > 1000, 900, "lup")
+    g.step(60)
 
 
 def enter_level(g, level, seed=1):
@@ -194,6 +258,53 @@ def _press_a_until_live(g, what):
     while g.ticks < end:
         for held in ["a"] * 4 + [""] * 26:
             g.step(1, held)
-            if g.u32(HP_MAX) and g.u32(EXIT) == 0xFFFFFFFF:
+            if live(g):
                 return
     raise GameDied(f"{what} did not start in 3600 ticks")
+
+
+# 3x5 digits, a row of 3 bits each, for the labels of strip().
+DIGITS = dict(zip("0123456789.", (0o75557, 0o26227, 0o71747, 0o71717, 0o55711, 0o74717, 0o74757, 0o71111, 0o75757, 0o75717, 0o00002)))
+
+
+def strip(shots, path, cols=8, shrink=3, label=True):
+    """record()'s pictures side by side in one PNG, 1/shrink of their size. Labels: "812"
+    in green is tick 812 as the game drew it, "812.3" in red its 3rd blended picture."""
+    if not shots:
+        raise ValueError("no pictures")
+    tiles = []
+    for f in shots:
+        d = f.read_bytes()
+        w, h = struct.unpack_from("<ii", d, 18)
+        tw, th = w // shrink, h // shrink
+        rows = []
+        for y in range(th):  # BGRA, bottom row first
+            src = d[54 + (h - 1 - y * shrink) * w * 4:][:w * 4]
+            row = bytearray(tw * 3)
+            for c in range(3):
+                row[c::3] = src[2 - c::4 * shrink][:tw]
+            rows.append(row)
+        if label:
+            tick, i, n = re.findall(r"\d+", f.name)
+            color = b"\x40\xff\x40" if i == n else b"\xff\x50\x50"
+            for k, ch in enumerate(tick if i == n else f"{tick}.{i}"):
+                for y in range(14):
+                    for x in range(8):
+                        on = 2 <= y < 12 and x >= 2 and DIGITS[ch] >> (14 - (y - 2) // 2 * 3 - (x - 2) // 2) & 1
+                        if (k * 8 + x) < tw:
+                            rows[y][(k * 8 + x) * 3:(k * 8 + x) * 3 + 3] = color if on else b"\0\0\0"
+        tiles.append(rows)
+    cols = min(cols, len(tiles))
+    blank = [bytes(tw * 3)] * th
+    raw = bytearray()
+    for r in range(0, len(tiles), cols):
+        line = tiles[r:r + cols] + [blank] * (cols - len(tiles[r:r + cols]))
+        for y in range(th):
+            raw += b"\0" + b"".join(t[y] for t in line)
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    size = struct.pack(">IIBBBBB", tw * cols, len(raw) // (tw * cols * 3 + 1), 8, 2, 0, 0, 0)
+    path = Path(path)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", size) + chunk(b"IDAT", zlib.compress(raw, 3)) + chunk(b"IEND", b""))
+    return path

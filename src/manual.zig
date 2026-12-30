@@ -244,6 +244,15 @@ export fn sub_0012D13B() void {
     sub_0012D13B_gen();
 }
 
+/// Read the pads. Leaving the pause menu, the game reads them in a loop (0xC87D0)
+/// until the button is up, all within one tick: a test's pad lets go there.
+extern fn sub_0002FB90_gen() void;
+export fn sub_0002FB90() void {
+    const harness = @import("harness.zig");
+    if (harness.on and mem32(g_esp).* == 0xC87DA) harness.pad = @splat(0);
+    sub_0002FB90_gen();
+}
+
 // ── XAPI input (XPP section) ────────────────────────────────────────────────
 // The title talks to its pad through XAPI's USB stack, which hangs and then
 // crashes on the toolkit's OHCI model. Replace the eight entry points it calls

@@ -2362,7 +2362,8 @@ const Frame = struct {
     resolved: usize = 0, // ops frameResolve has done
     stats: Stats = .{},
     eye: [3]f32 = .{ 0, 0, 0 },
-    id: u32 = 0,
+    id: u32 = 0, // under a test harness, the tick it shows
+    shots: u32 = 0, // pictures of it to write (harness.shots)
 
     fn reset(f: *Frame) void {
         f.ops.clearRetainingCapacity();
@@ -2929,7 +2930,7 @@ var drawlog_frame: u32 = 0;
 /// The render thread: takes each frame the game thread finishes, shows it at
 /// in-between times inside its 30 Hz slot and as recorded at the slot's end.
 fn renderThread() void {
-    const ok = glInit();
+    const ok = !harness.no_pictures and glInit();
     lock();
     state = if (ok) .ready else .failed;
     wake();
@@ -2959,8 +2960,19 @@ fn renderThread() void {
         tex_dead.clearRetainingCapacity();
         runUploads(cur);
         frameResolve(cur, cur.ops.items.len);
-        const due = last_present + present_period;
-        if (last_present != 0 and fr_step < present_period and fr_prev.ops.items.len != 0) {
+        const period = if (harness.on) harness.period_ms else present_period;
+        const due = last_present + period;
+        if (cur.shots > 1 and fr_prev.ops.items.len != 0) {
+            frameMatch(fr_prev, cur);
+            for (1..cur.shots) |i| {
+                blitFbo(hold[hold_at].fbo, fbo);
+                frameReplay(fr_prev, cur, 0, cur.ops.items.len, @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(cur.shots)));
+                sync_have = 0;
+                blitWindow(fbo);
+                writeShot("logs/shot_{d}_{d}of{d}.bmp", .{ cur.id, i, cur.shots }) catch {};
+            }
+        }
+        if (last_present != 0 and fr_step < period and fr_prev.ops.items.len != 0) {
             frameMatch(fr_prev, cur);
             // Evenly spaced beats many: when one in-between takes longer to draw
             // than one refresh, they show every second (third...) one.
@@ -2973,17 +2985,17 @@ fn renderThread() void {
                 serveSync();
                 const t0 = nowMs();
                 blitFbo(hold[hold_at].fbo, fbo);
-                frameReplay(fr_prev, cur, 0, cur.ops.items.len, @floatCast((next - last_present) / present_period));
+                frameReplay(fr_prev, cur, 0, cur.ops.items.len, @floatCast((next - last_present) / period));
                 sync_have = 0;
                 blitWindow(fbo);
-                fr_pass_ms = pacer.cost(fr_pass_ms, nowMs() - t0, present_period);
+                fr_pass_ms = pacer.cost(fr_pass_ms, nowMs() - t0, period);
                 waitServing(next);
                 swapWindow();
                 shown_at = nowMs(); // with vsync the swap returns at the vblank
             }
-            if (shown_at == last_present) fr_pass_ms = pacer.cost(fr_pass_ms, null, present_period);
+            if (shown_at == last_present) fr_pass_ms = pacer.cost(fr_pass_ms, null, period);
             // For reports of a game stuck at 30 shown frames (issue #15).
-            const slow = slot * 1.5 >= present_period;
+            const slow = slot * 1.5 >= period;
             if (slow != fr_slow and fr_said < 20) {
                 fr_said += 1;
                 std.debug.print("[GL] in-between frames {s}: one costs {d:.1} ms\n", .{ if (slow) "off" else "on", fr_pass_ms });
@@ -2997,13 +3009,15 @@ fn renderThread() void {
         };
         if (remove("logs/drawlog") == 0) drawlog_frame = frame + 1;
         blitWindow(hold[1 - hold_at].fbo);
-        if (frame == drawlog_frame) writeShot() catch {} else maybeShot();
-        if (last_present != 0 and !harness.fast) waitServing(due);
+        if (frame == drawlog_frame) writeShot("logs/frame_{d}.bmp", .{frame}) catch {} else maybeShot();
+        if (cur.shots != 0) writeShot("logs/shot_{d}_{d}of{d}.bmp", .{ cur.id, cur.shots, cur.shots }) catch {};
+        if (last_present != 0) waitServing(due);
         swapWindow();
         const now = nowMs();
         // On the vblank grid while on time, so sleep overshoot does not add up.
-        last_present = if (now - due < present_period) due else now;
+        last_present = if (now - due < period) due else now;
         frameStats(cur);
+        @atomicStore(u32, &drawn, cur.id, .release);
         if (frame % 256 == 0) meshSweep();
         // Debug menu pause or the settings page: show this frame until resumed or stepped.
         while (debug_menu.holdFrame()) {
@@ -3061,7 +3075,7 @@ fn frameStats(f: *const Frame) void {
 /// A frame again (paused). logs\drawlog then saves only the shot (the menus).
 fn showFbo(src: gl.GLuint) void {
     blitWindow(src);
-    if (remove("logs/drawlog") == 0) writeShot() catch {};
+    if (remove("logs/drawlog") == 0) writeShot("logs/frame_{d}.bmp", .{frame}) catch {};
     swapWindow();
 }
 
@@ -3103,11 +3117,11 @@ fn maybeShot() void {
     const spec = std.mem.span(std.c.getenv("RECOMP_SHOT") orelse return);
     var it = std.mem.tokenizeScalar(u8, spec, ',');
     while (it.next()) |t| {
-        if ((std.fmt.parseInt(u32, t, 10) catch continue) == frame) return writeShot() catch {};
+        if ((std.fmt.parseInt(u32, t, 10) catch continue) == frame) return writeShot("logs/frame_{d}.bmp", .{frame}) catch {};
     }
 }
 
-fn writeShot() !void {
+fn writeShot(comptime path: []const u8, args: anytype) !void {
     const sz = clientSize();
     const w: u32 = @intCast(sz[0]);
     const h: u32 = @intCast(sz[1]);
@@ -3127,7 +3141,7 @@ fn writeShot() !void {
     std.mem.writeInt(u16, hdr[26..28], 1, .little);
     std.mem.writeInt(u16, hdr[28..30], 32, .little);
     var name_buf: [64]u8 = undefined;
-    const name = try std.fmt.bufPrintSentinel(&name_buf, "logs/frame_{d}.bmp", .{frame}, 0);
+    const name = try std.fmt.bufPrintSentinel(&name_buf, path, args, 0);
     const f = std.c.fopen(name, "wb") orelse return error.Open;
     defer _ = std.c.fclose(f);
     _ = std.c.fwrite(&hdr, 1, hdr.len, f);
@@ -3215,6 +3229,7 @@ export fn sub_000F4D00() void {
     sub_000F4D00_gen();
     if (!ready()) return;
     build.stats = stats;
+    build.shots = harness.shots;
     stats = .{};
     build.eye = .{ d3d.memf(0x1386AB4), d3d.memf(0x1386AB8), d3d.memf(0x1386ABC) };
     gframe += 1;
@@ -3230,6 +3245,16 @@ export fn sub_000F4D00() void {
     build.id = gframe;
     vsc_dirty = true;
     xf_dirty = true;
+}
+
+/// The last frame drawn; the game thread is one or two ahead.
+var drawn: u32 = 0;
+
+/// Wait until every frame handed over is drawn, and its pictures written (game
+/// thread, for the test harness).
+pub fn finishDrawing() void {
+    if (state != .ready) return;
+    while (@atomicLoad(u32, &drawn, .acquire) != gframe - 1) host.sleepMs(1);
 }
 
 /// D3DDevice_Clear(Count, pRects, Flags, Color, Z, Stencil).

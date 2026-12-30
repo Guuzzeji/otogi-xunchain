@@ -17,6 +17,7 @@ extern void sub_00072E60_gen(void);  /* game: is the sound thread done? polled i
 extern void sub_00072A50_gen(void);  /* game: stop a stream and spin until the sound thread has */
 extern void sub_000728C0_gen(void);  /* game: is a stream's voice still playing? polled in a loop (0x731DA) */
 extern void sub_0006EDF0_gen(void);  /* game: does a sound effect still play? polled in 0x6EEA0, 0x6EEF0, 0x6EF50 */
+extern void sub_0002FB90_gen(void);  /* game: read the pads; polled in a loop (0xC87DA) until the button is let go */
 extern void sub_0012D13B_gen(void);  /* DirectSound: is a voice off the chip yet? polled in a loop (0x12DC1F) */
 
 /* src/manual.zig: XAPI input */
