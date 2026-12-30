@@ -1,7 +1,7 @@
 # Widescreen (16:9, hor+): projection, 2D edge extension, movie
 
 Area: renderer · Status: fixed · Issues: #9 (movie)
-Stages: stage camera, title screen, pause menu, cutscene letterbox · Updated: 2026-12-30
+Stages: stage camera, title screen, pause menu, cutscene letterbox · Updated: 2026-12-29
 
 ## Summary
 Widescreen is on by default: the back buffer is 853x480 and 3D stretches across it in stages, while 2D edges are extended
@@ -30,20 +30,13 @@ rather than stretched. `RECOMP_WIDESCREEN=0` gives the original 4:3 image.
   - A full-width `CopyRects` of the back buffer squeezes the whole wide buffer into its 640 columns. A full-width draw
     of such a copy (pause blur, menu desaturate) stretches back; a draw kept in the middle (the title logo's
     refraction) samples it remapped to its 4:3 position (`uploadTscale`, `u_tscale.zw` offset).
-  - The title's ripples (Start, New Game, Load Game; drawn from `0x156DC`, see `../game-runtime/title-ripple.md`) also draw
-    a copy, on a quad that grows 18.2 px a tick on each side, past the screen: at New Game x is 499..536, then
-    280..754, -10..1045, -338..1373. It keeps its 4:3 place and size and shows past the 4:3 picture's edges. Before,
-    it was clipped to the 4:3 viewport (columns 106-745) as long as only its right edge was past the screen, and once
-    the left one was too, the full-width rule stretched it, so it jumped. What tells it from a full-width copy is the
-    left edge: a copy laid on the screen starts at exactly x 0. All copy draws of all 29 levels (20 s and the pause
-    menu of each) do, or are 32 px tiles within the screen; only the ripples start elsewhere.
   - The movie (issue #9) stays 4:3 with black sides: extending its full-screen draw of the movie target
     (X8R8G8B8, filled from the YUY2 frame) only smeared the clamped edge columns into streaks. A target a
     YUY2/UYVY texture was drawn into in the last 30 frames is the movie target (`isMovie`); a draw sampling it
     (or a YUY2 texture itself) skips the edge rules. The trailer is the only XMV on the disc; cutscenes are in-engine.
     Filling 16:9 would mean cropping a quarter of its height.
   - Known: in the pause menu a full-width overlay's clamped texture edge darkens the left pillar a little. Cutscene
-    letterbox bars are handled by the full-width rule (seen in In the Heavens' opening, 2026-12-30).
+    letterbox bars are handled by the full-width rule but were not seen in a test run.
 
 ## Fix
 Introduced in commit `f34f330` (M5: 16:9 widescreen (hor+)):
@@ -70,33 +63,6 @@ Pause-blur and "In the Heavens" targets that hold the whole wide view, commit `b
 -    if (target_fbo != fbo) for (stage_tex) |t| if (isCopy(t)) addCopy(d3d.resData(render_target));
 +    } else false)) addCopy(d3d.resData(render_target));
 ```
-
-Title ripples not cut off or stretched (Keep the title's ripple whole in widescreen):
-```zig
-+        // A copy not laid on the screen from its left edge (the title's growing ripple) keeps
-+        // its 4:3 place and size, but is not cut off at the 4:3 picture's edges.
--            const copy = for (d.tex) |t| {
--                if (t.copy or (xs[0] <= 0.5 and xs[1] >= 639 and t.still)) break true;
--            } else false;
--            const ext = if (!copy and idx == null and vp.x == 0 and vp.w == 640) extend2d(src, stride, n, xprim) else null;
--            if (logging) std.debug.print("       edge: copy={} ext={}\n", .{ copy, ext != null });
-+            var copy = false;
-+            var still = false;
-+            for (d.tex) |t| {
-+                copy = copy or t.copy;
-+                still = still or (xs[0] <= 0.5 and xs[1] >= 639 and t.still);
-+            }
-+            const ext = if (idx != null or vp.x != 0 or vp.w != 640) null else if (copy and @abs(xs[0]) > 0.5) src[0..bytes] else if (copy or still) null else extend2d(src, stride, n, xprim);
-+            if (logging) std.debug.print("       edge: copy={} still={} ext={}\n", .{ copy, still, ext != null });
-```
-
-## Tested
-2026-12-30, Windows, d3d11, 853x480, the title ripples; in WSL2 the scenarios pass too:
-- New Game: the step at column 745/746 was up to 35 (ticks 595-613), now 8 or less. Load Game: 37 before, nothing
-  at that column now. The Start ripple no longer jumps at tick 419. 640x480 is the same to the last pixel (48 ticks of New Game, 60 of Start).
-- `test_title_ripple[16-9]` fails without the fix (a cut at column 746) and passes with it. All 41 scenarios pass.
-- In the Heavens, Tower of Water and Forbidden Mansion in 16:9 (in play, and the pause menu of the last two) are the
-  same to the last pixel as before, 50 pictures.
 
 ## The right-edge column (2026-12-29)
 A Steam Deck player saw a thin strip at the right edge of the stage-select screen where the tiled background
@@ -215,3 +181,4 @@ SteamOS VM, cutscene letterbox bars, stages other than m001.
   row there: `bottom2d` only treats the screen's bottom edge. None was seen.
 - Whether the Xbox shows row 479 of the menus uncovered is not checked on hardware.
 - Pause menu overlay: a full-width overlay's clamped texture edge darkens the left pillar a little.
+- Cutscene letterbox bars: not seen in a test run.

@@ -38,8 +38,6 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 - In Settings, the Keyboard tab's mouse buttons and Reset can be reached with a controller or the arrow keys, in the
   pause menu (F10) and the launcher.
 - The pause menu's Keyboard tab no longer opens with its first row half hidden.
-- In widescreen, the ripple over the title screen (after Start, New Game or Load Game) spreads over the whole picture. It
-  was cut off in a straight line near the right side, then jumped.
 
 ## [0.15.0] - 2026-12-22
 
