@@ -112,7 +112,7 @@ def report(by_level, path, pictures={}, what=""):
     for n in order:
         rows = by_level[n]
         out += [f'<h2>{html.escape(n)}</h2><div class="level"><figure>{heatmap(rows, top)}<figcaption>From above; a square is {CELL} wide.</figcaption></figure><div>',
-                "<table><tr><th>Worst moment<th>ms<th>game<th>drawing<th>draws<th>x<th>y<th>z",
+                "<table><tr><th>Worst moment<th>ms, median of 5 frames<th>game<th>drawing<th>draws<th>x<th>y<th>z",
                 *(f"<tr><td>frame {r['frame']:.0f}<td>{r['cost']:.1f}<td>{r['game_ms']:.1f}<td>{r['render_ms']:.1f}<td>{r['draws']:.0f}<td>{r['x']:.0f}<td>{r['y']:.0f}<td>{r['z']:.0f}" for r in spots(rows)), "</table>"]
         if n in pictures:
             out.append(f'<figure><img alt="{html.escape(n)} at its worst moment" src="{html.escape(Path(pictures[n]).name)}"><figcaption>The worst of them.</figcaption></figure>')
