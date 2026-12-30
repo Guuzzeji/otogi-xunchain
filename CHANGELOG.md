@@ -10,6 +10,7 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 ### Fixed
 - Enemies and objects near the left and right of the screen no longer pop in and out in widescreen or with a
   higher field of view (#60): the game was still deciding what to draw for a 4:3 picture.
+- The debug menu's (F1) Memory and Cheats tabs open again.
 
 ## [0.15.0] - 2026-12-22
 
