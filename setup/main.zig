@@ -46,6 +46,7 @@ extern fn ui_value(id: [*:0]const u8, value: [*:0]const u8) void;
 extern fn ui_clipboard(text: [*:0]const u8) void;
 extern fn ui_focus_in(id: [*:0]const u8, force: bool) void;
 extern fn ui_focus_within(id: [*:0]const u8) bool;
+extern fn ui_can_scroll() bool;
 extern fn win_pad() bool;
 extern fn win_pick_iso(buf: [*]u8, len: c_int) bool;
 extern fn win_pick_folder(buf: [*]u8, len: c_int) bool;
@@ -767,10 +768,11 @@ const Ui = struct {
         u.pad_seen = true;
         const k = "<span class=\"hint\"><span class=\"key\">";
         const in_page = ui_focus_within("content");
-        set("hints", k ++ "A</span>{s}</span>" ++ k ++ "B</span>{s}</span>{s}", .{
+        set("hints", k ++ "A</span>{s}</span>" ++ k ++ "B</span>{s}</span>{s}{s}", .{
             if (u.confirm != .none or in_page) "Select" else "Open",
             if (u.confirm != .none or in_page) "Back" else "Quit",
             if (u.confirm != .none) "" else if (in_page and (u.page == .settings or u.page == .install)) k ++ "LB</span><span class=\"key\">RB</span>Tabs</span>" else k ++ "LB</span><span class=\"key\">RB</span>Pages</span>",
+            if (ui_can_scroll()) k ++ "RS</span>Scroll</span>" else "", // the right stick: the log or page around the focus
         });
     }
 

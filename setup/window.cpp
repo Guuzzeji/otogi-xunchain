@@ -325,6 +325,7 @@ static void pad() {
     if (down & dirs) next_repeat = now + 400;
     else if ((b & dirs) && now >= next_repeat) down |= b & dirs, next_repeat = now + 120;
     held = b;
+    padScroll(context, s.Gamepad.sThumbRY / -32768.f); // the right stick scrolls the log or page around the focus (XInput: up is positive)
     if (!down) return;
     Rml::Element* f = context->GetFocusElement();
     if ((down & dirs) && (!f || f == doc || f == context->GetRootElement())) {

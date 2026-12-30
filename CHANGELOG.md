@@ -7,6 +7,12 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 
 ## [Unreleased]
 
+### Fixed
+- Launcher, with a controller: the logs (Install > Log, Help & logs) and pages longer than the screen could not be
+  scrolled, so on a Steam Deck most of a log was out of reach. The right stick now scrolls: the page while you are on
+  a button, the log once you move onto it with the d-pad (it gets a gold outline). The button hints show **RS Scroll**
+  whenever there is something to scroll.
+
 ## [0.15.0] - 2026-12-22
 
 ### Added
