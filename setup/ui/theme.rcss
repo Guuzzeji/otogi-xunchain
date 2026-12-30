@@ -454,7 +454,10 @@ progress fill { border-radius: 3dp; background-color: #d4a84b; }
 	font-size: 12dp;
 	color: #c4b89e;
 	white-space: pre;
+	tab-index: auto; /* a pad can stop on a log: its right stick scrolls what has the focus */
+	nav: vertical;
 }
+.logview:focus-visible, #log:focus-visible { border-color: #f2cd6e; }
 
 scrollbarvertical { width: 10dp; margin-left: 2dp; }
 scrollbarhorizontal { height: 10dp; }

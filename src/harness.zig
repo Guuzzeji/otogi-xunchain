@@ -2,7 +2,9 @@
 //! RECOMP_HARNESS=<port>: the game then connects to that port on 127.0.0.1 (the
 //! script listens, so the game never opens a port) and, at the end of every
 //! Swap, on the game thread, does what it is told until the next step.
-//! The guest's clocks follow the tick count, not the PC's (g_xbox_virtual_ns).
+//! The guest's clocks follow the tick count, not the PC's (g_xbox_virtual_ns), unless
+//! RECOMP_HARNESS_REAL=1: then clocks, threads and locks are as a player has them, and no two
+//! runs are quite the same. For what only goes wrong in real time.
 //!
 //! A request is op u8, a u32, b u32 (little endian), then its bytes:
 //!   'S' step a ticks holding the 18-byte pad that follows -> a hashes (u64)
@@ -17,23 +19,44 @@
 //!   'C' write a pictures of every tick from now on (0: none), logs/shot_<tick>_<i>of<a>.bmp:
 //!       the last is the tick's own, the ones before it blended from the tick before.
 //!       Answers once all the ticks so far are drawn and written
-//!   'M' -> the last drawn frame's cost: f32 game ms, f32 render ms, u32 draws, u32 uploads
-//! 'W', 'H', 'N', 'F', 'T' and 'C' answer one zero byte. The connection closing ends the game.
+//!   'E' -> u32, u32: the address Swap was called from, the game's stack pointer after it
+//!   'K' key a (an SDL scancode) goes down (b = 1) or up (0), as from the keyboard: the
+//!       menus of our own (F1, F10) read it, and the game through its bindings until the
+//!       next pad button
+//!   'Y' a mouse click at a, b in the window
+//!   'G' the 18-byte pad that follows, as from a plugged-in pad: only for our menus
+//!   'U' -> u32 length, text: what our menus show (ui.cpp ui_dump); a = 1 also writes logs/menu.bmp
+//!   'L' the window loses (a = 0) or gets (1) the keyboard focus
+//!       These five also work while F10 holds the game; 'S' then waits for ever.
+//!   'V' a: the game's test of what is in view takes the view for a / 1000 radians high (0: as always)
+//!   'D' the next in-between picture takes a milliseconds longer to draw, as when a shader compiles
+//!   'M' -> the last drawn frame's cost: f32 game ms, f32 render ms, u32 draws, u32 uploads,
+//!       u32 frames shown so far, the in-between ones too
+//! 'W', 'H', 'N', 'F', 'T', 'C', 'V', 'D', 'K', 'Y', 'L' and 'G' answer one zero byte. The connection closing ends the game.
 const std = @import("std");
 const d3d = @import("d3d.zig");
 const host = @import("host.zig");
 const gl_hle = @import("gl_hle.zig");
 const logic_rate = @import("logic_rate.zig");
+const sdl = @import("sdl");
 
 const ram = 0x4000000;
 const Range = struct { at: u32, len: u32 };
 
 pub var on = false;
+pub var stepped = false; // on, and the clock is the tick count
 pub var period_ms: f64 = 0; // a tick's length on the PC's clock
+pub var swap_from: u32 = 0; // which menu or loop drew the frame
 pub var shots: u32 = 0; // pictures to write of each tick
+pub var cull_fov: f32 = 0; // 'V': not 0: the height, in radians, of what the game takes for the view
+pub var slow_pass: u32 = 0; // 'D': milliseconds
 pub var no_pictures = false; // RECOMP_HARNESS_BLIND=1: no window, nothing drawn
 /// What the game's pad reads (XINPUT_GAMEPAD), as a host pad would give it.
 pub var pad: [18]u8 = @splat(0);
+/// The keyboard plays, not `pad`: since the last 'K'.
+pub var keys = false;
+/// What a plugged-in pad would read, for our own menus (input.poll); null: none is in.
+pub var menu_pad: ?[18]u8 = null;
 var held: [18]u8 = @splat(0); // what the last 'S' asked for
 
 var io: std.Io = undefined;
@@ -107,8 +130,14 @@ pub fn start(the_io: std.Io) !void {
     stream = try addr.connect(io, .{ .mode = .stream });
     reader = .init(stream, io, &rbuf);
     writer = .init(stream, io, &wbuf);
-    g_xbox_virtual_ns = 1_000_000_000;
     on = true;
+    stepped = std.c.getenv("RECOMP_HARNESS_REAL") == null;
+    if (stepped) {
+        // The game's threads take turns here, so the lock that keeps DirectSound's apart has nothing
+        // to do; and with it on the toolkit runs vblanks and timers on the PC's clock.
+        host.setEnv("RECOMP_DISPATCH_GATE", "0");
+        g_xbox_virtual_ns = 1_000_000_000;
+    }
     no_pictures = std.c.getenv("RECOMP_HARNESS_BLIND") != null;
     std.debug.print("[HARNESS] on, port {s}\n", .{port});
 }
@@ -116,10 +145,12 @@ pub fn start(the_io: std.Io) !void {
 /// The end of a Swap (game thread).
 pub fn tick() void {
     if (!on) return;
-    const tick_ns: u64 = @intFromFloat(1e9 / logic_rate.hz);
-    chip(tick_ns / 2); // two halves: a vblank in each
-    chip(tick_ns - tick_ns / 2);
-    if (logic_rate.beat) soundPass(); // it sleeps 33 ms between passes
+    if (stepped) {
+        const tick_ns: u64 = @intFromFloat(1e9 / logic_rate.hz);
+        chip(tick_ns / 2); // two halves: a vblank in each
+        chip(tick_ns - tick_ns / 2);
+        if (logic_rate.beat) soundPass(); // it sleeps 33 ms between passes
+    }
     if (left != 0) {
         var h: std.hash.XxHash3 = .init(0);
         for (ranges[0..range_n]) |r| h.update(d3d.ptr(r.at)[0..r.len]);
@@ -171,7 +202,7 @@ fn advance(ns: u64) void {
 /// The game (either thread; they never run at once here) waits for the chip within
 /// a tick: run it one EP period, 256 samples.
 pub fn chipPoll() void {
-    if (on and !in_chip) chip(5_334_000); // in_chip: asked from the chip's own interrupt
+    if (stepped and !in_chip) chip(5_334_000); // in_chip: asked from the chip's own interrupt
 }
 var in_chip = false;
 
@@ -213,6 +244,7 @@ fn serve() !void {
             // The same buttons go on as they were: let go, if the game made the pad (sub_0002FB90).
             if (!std.mem.eql(u8, &now, &held)) pad = now;
             held = now;
+            if (!std.mem.allEqual(u8, &now, 0)) keys = false;
             left = a;
             return;
         },
@@ -230,6 +262,8 @@ fn serve() !void {
             range_n += 1;
         },
         'N' => srand(a),
+        'V' => cull_fov = @as(f32, @floatFromInt(a)) / 1000,
+        'D' => @atomicStore(u32, &slow_pass, a, .monotonic),
         'F' => period_ms = @as(f64, @floatFromInt(a)) / 1000,
         'T' => {
             logic_rate.set(@floatFromInt(a));
@@ -239,15 +273,97 @@ fn serve() !void {
             gl_hle.finishDrawing();
             shots = @min(a, 8);
         },
+        'E' => {
+            try w.writeInt(u32, swap_from, .little);
+            return w.writeInt(u32, g_esp, .little);
+        },
         'M' => {
             gl_hle.finishDrawing();
             const s = gl_hle.last;
-            for ([_]u32{ @bitCast(s.work_ms), @bitCast(s.render_ms), s.draws, s.uploads }) |v| try w.writeInt(u32, v, .little);
+            for ([_]u32{ @bitCast(s.work_ms), @bitCast(s.render_ms), s.draws, s.uploads, gl_hle.shown }) |v| try w.writeInt(u32, v, .little);
             return;
+        },
+        'K', 'Y', 'L', 'G' => {
+            if (op == 'K') keys = true;
+            if (op == 'G') {
+                menu_pad = @as([18]u8, @splat(0));
+                try r.readSliceAll(&menu_pad.?);
+            }
+            try menus(op, a, b);
+        },
+        'U' => {
+            try menus(op, a, b);
+            const text = std.mem.span(shown);
+            try w.writeInt(u32, @intCast(text.len), .little);
+            return w.writeAll(text);
         },
         else => return error.BadRequest,
     }
     try w.writeByte(0);
+}
+
+extern fn ui_dump() [*:0]const u8;
+var shown: [*:0]const u8 = ""; // made by the render thread: the menus are only ever its own to read
+
+// What the render thread, which owns the window and our menus, is asked to do. The game
+// thread waits for it, so nothing else needs a lock.
+const Ask = struct { op: u8, a: u32, b: u32 };
+var ask: Ask = undefined;
+var asked: bool = false;
+
+fn menus(op: u8, a: u32, b: u32) !void {
+    if (no_pictures) return error.NothingIsDrawn;
+    gl_hle.finishDrawing();
+    ask = .{ .op = op, .a = a, .b = b };
+    @atomicStore(bool, &asked, true, .release);
+    while (@atomicLoad(bool, &asked, .acquire)) host.sleepMs(1);
+}
+
+/// Render thread, while it has no frame to draw: the input asked for, as SDL events. True
+/// if the menus are to be drawn anew; menusDone then lets the game thread go on.
+pub fn menusAsked() bool {
+    if (!on or !@atomicLoad(bool, &asked, .acquire)) return false;
+    var e: sdl.SDL_Event = std.mem.zeroes(sdl.SDL_Event);
+    switch (ask.op) {
+        'K' => {
+            e.type = if (ask.b != 0) sdl.SDL_EVENT_KEY_DOWN else sdl.SDL_EVENT_KEY_UP;
+            e.key.scancode = @intCast(ask.a);
+            e.key.key = sdl.SDL_GetKeyFromScancode(@intCast(ask.a), 0, false);
+            e.key.down = ask.b != 0;
+            _ = sdl.SDL_PushEvent(&e);
+        },
+        'L' => {
+            e.type = if (ask.a != 0) sdl.SDL_EVENT_WINDOW_FOCUS_GAINED else sdl.SDL_EVENT_WINDOW_FOCUS_LOST;
+            _ = sdl.SDL_PushEvent(&e);
+        },
+        'Y' => {
+            e.type = sdl.SDL_EVENT_MOUSE_MOTION;
+            e.motion.x = @floatFromInt(ask.a);
+            e.motion.y = @floatFromInt(ask.b);
+            _ = sdl.SDL_PushEvent(&e);
+            for ([_]bool{ true, false }) |down| {
+                e = std.mem.zeroes(sdl.SDL_Event);
+                e.type = if (down) sdl.SDL_EVENT_MOUSE_BUTTON_DOWN else sdl.SDL_EVENT_MOUSE_BUTTON_UP;
+                e.button.button = 1;
+                e.button.down = down;
+                e.button.clicks = 1;
+                e.button.x = @floatFromInt(ask.a);
+                e.button.y = @floatFromInt(ask.b);
+                _ = sdl.SDL_PushEvent(&e);
+            }
+        },
+        else => {},
+    }
+    return true;
+}
+
+pub fn menusPicture() bool {
+    return ask.op == 'U' and ask.a != 0;
+}
+
+pub fn menusDone() void {
+    if (ask.op == 'U') shown = ui_dump();
+    @atomicStore(bool, &asked, false, .release);
 }
 
 fn srand(seed: u32) void {

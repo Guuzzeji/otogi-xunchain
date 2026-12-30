@@ -38,14 +38,16 @@ class GameDied(Exception):
 
 
 class Game:
-    def __init__(self, name="run", exe=None, saves=None, speed=0, show=False, pictures=True, wav=False, timeout=120, env=None):
+    def __init__(self, name="run", exe=None, saves=None, speed=0, show=False, pictures=True, wav=False, real=False, timeout=120, env=None):
         """Hidden unless show=True. speed: see speed(). pictures=False draws nothing, for
         gameplay checks: the fastest. Always silent. wav=True records what would have played to <dir>/audio.wav
-        (48 kHz stereo, about 1,600 samples a tick from the first tick)."""
+        (48 kHz stereo, about 1,600 samples a tick from the first tick). real=True plays on the PC's clock with
+        threads and locks as a player has them: for what only goes wrong in real time; two such runs differ."""
         self.dir = ROOT / "logs" / "e2e" / name
         self.dir.mkdir(parents=True, exist_ok=True)
         (self.dir / "logs").mkdir(exist_ok=True)
         self._link_game()
+        shutil.copy(ROOT / "settings.ini", self.dir)  # F10 edits it; what is set below wins
         # Fresh saves every run, or a copy of `saves` (a folder like %LOCALAPPDATA%/Otogi).
         home = self.dir / "home"
         shutil.rmtree(home, ignore_errors=True)
@@ -57,6 +59,10 @@ class Game:
         e = {k: v for k, v in os.environ.items() if not k.startswith("RECOMP_")}
         e.update(LOCALAPPDATA=str(home), XDG_DATA_HOME=str(home), RECOMP_FRAMERATE="30", RECOMP_VSYNC="0",
                  RECOMP_WINDOW="0", RECOMP_SCALE="1", RECOMP_NO_MOVIE="1")
+        if real:
+            # The sound card runs, at its real pace, and nobody hears it: XAudio2 muted, or SDL's driver to nowhere.
+            e |= {"RECOMP_HARNESS_REAL": "1", "RECOMP_AUDIO_MUTE": "1", "SDL_AUDIO_DRIVER": "dummy"}
+            speed = 1
         if show:
             e["RECOMP_HARNESS_SHOW"] = "1"
         if not pictures:
@@ -64,6 +70,7 @@ class Game:
         if wav:
             e["RECOMP_AUDIO_WAV"] = "audio.wav"
         e.update(env or {})
+        e = {k: v for k, v in e.items() if v is not None}  # env={"RECOMP_NO_MOVIE": None} plays them
         with socket.create_server(("127.0.0.1", 0)) as srv:
             srv.settimeout(timeout)
             e["RECOMP_HARNESS"] = str(srv.getsockname()[1])
@@ -76,9 +83,10 @@ class Game:
                 self.proc.kill()
                 raise GameDied(f"{exe} did not connect: a build without src/harness.zig? see {self.dir / 'otogi.log'}")
         self.hz = max(30, int(float(e.get("RECOMP_LOGIC_FPS", 30))))  # ticks a second (settings.ini logic_fps)
-        self.timeout, self.tick_s = timeout, 0
+        self.timeout, self.tick_s, self.pictures = timeout, 0, pictures
         self.sock.settimeout(timeout)
-        self.ticks = 0
+        self.held = {}  # address -> bytes, written before every tick (world.hold)
+        self.ticks, self.touched = 0, False  # touched: one of our menus may have been opened since the last step
         try:
             self.speed(speed)
         except GameDied:
@@ -115,6 +123,20 @@ class Game:
 
     def step(self, ticks=1, held=""):
         """Run `ticks` game ticks holding `held`; the state hash after each."""
+        if self.touched and "\n0\tpage\t" in "\n" + self.menus():
+            raise ValueError("F10 is open and holds the game: close it first (esc)")
+        self.touched = False
+        if self.held:  # one at a time, each with these written again before it
+            out = ()
+            held_now, self.held = self.held, {}
+            try:
+                for _ in range(ticks):
+                    for at, data in held_now.items():
+                        self.write(at, data)
+                    out += self.step(1, held)
+            finally:
+                self.held = held_now
+            return out
         self.sock.settimeout(self.timeout + ticks * self.tick_s)
         out = struct.unpack(f"<{ticks}Q", self._ask("S", ticks, 0, pad_bytes(held), 8 * ticks))
         self.ticks += ticks
@@ -129,6 +151,12 @@ class Game:
     def at30(self, ticks):
         """How many ticks last as long as `ticks` do at the game's own 30 a second."""
         return max(1, round(ticks * self.hz / 30))
+
+    def held_frame(self):
+        """With F10 just opened: the one frame the game still hands over, at which a player's game and its sound
+        stop. Another would wait until F10 is closed."""
+        self._ask("S", 1, 0, pad_bytes(), 8)
+        self.ticks += 1
 
     def run_until(self, when, ticks=600, held=""):
         """Step until when(self) is true, `ticks` at most; how many it took."""
@@ -165,11 +193,11 @@ class Game:
         return strip(self.record(1), path, cols=1, shrink=1, label=False)
 
     def metrics(self):
-        """What the last frame cost on this PC."""
-        return dict(zip(("game_ms", "render_ms", "draws", "uploads"), struct.unpack("<ffII", self._ask("M", answer=16))))
+        """What the last frame cost on this PC. shown: pictures shown so far, those between two ticks too."""
+        return dict(zip(("game_ms", "render_ms", "draws", "uploads", "shown"), struct.unpack("<ffIII", self._ask("M", answer=20))))
 
     def state(self):
-        return dict(tick=self.ticks, level=next((n for n, i in LEVELS.items() if i == self.u32(STAGE)), None),
+        return dict(tick=self.ticks, level=next((n for n, i in LEVELS.items() if i == self.u32(LEVEL)), None),
                     live=live(self), hp=self.f32(HP), hp_max=self.u32(HP_MAX), camera=[round(v, 1) for v in struct.unpack("<3f", self.read(*EYE))])
 
     def read(self, at, n):
@@ -183,6 +211,48 @@ class Game:
 
     def f32(self, at):
         return struct.unpack("<f", self.read(at, 4))[0]
+
+    def drawn_by(self):
+        """(the address that asked for this frame, the stack pointer there). The first tells the
+        screen: each menu draws its frames in a loop of its own, its variables on the stack."""
+        return struct.unpack("<II", self._ask("E", answer=8))
+
+    def key(self, scancode, down):
+        """A key of the keyboard, as SDL numbers them (menus.KEYS). The game's keyboard
+        controls play until step() is given a button."""
+        self._drawn("K", scancode, down)
+
+    def click(self, x, y):
+        """The left mouse button, at a point of the window: for our own menus."""
+        self._drawn("Y", x, y)
+
+    def focus(self, on):
+        """The window loses or gets the keyboard, as when the player looks at another one."""
+        self._drawn("L", on)
+
+    def slow_pass(self, ms):
+        """The next picture between two ticks takes this much longer to draw, as when a shader compiles."""
+        self._ask("D", ms)
+
+    def menu_pad(self, held=""):
+        """What a plugged-in pad reads, for our own menus only."""
+        self._drawn("G", data=pad_bytes(held))
+
+    def menus(self, picture=False):
+        """What our own menus show (menus.ours). picture=True also writes <dir>/logs/menu.bmp."""
+        n, = struct.unpack("<I", self._drawn("U", picture, answer=4))
+        return self._recv(n).decode()
+
+    def _drawn(self, op, *a, **kw):
+        if not self.pictures:
+            raise ValueError("the keyboard, the mouse and our menus need pictures=True")
+        self.touched = True
+        return self._ask(op, *a, **kw)
+
+    def cull_fov(self, radians=0):
+        """How high the game takes the view to be when it leaves out what is beside it; 0: as always. The picture
+        itself does not change its angle. 2.9 leaves nothing out."""
+        self._ask("V", round(radians * 1000))
 
     def pages(self):
         """A hash of each 4 KB page of guest RAM."""
@@ -213,7 +283,8 @@ class Game:
 
 
 # Guest addresses (src/cheats.zig, docs/notes/ui/cheats-and-addresses.md).
-STAGE = 0x13DAC08  # story stage; the hub opens on it
+STAGE = 0x13DAC08  # story stage; the hub opens on it. A cleared stage played again leaves it
+LEVEL = 0x2F5788  # the level that is loaded, or was last
 EXIT = 0x1D80EC  # -1 while a stage runs; 1 asks to leave for the hub
 HP, HP_MAX = 0x13D8BA8, 0x13D8BB0  # f32, u32
 PLAYER = (0x13C91D0, 0x10800)  # the player object, HP and magic in it
@@ -226,7 +297,7 @@ EYE = (0x1386AB4, 12)  # the camera's position
 STATE = ((0x1B0000, 0x123B000), (0x13ED000, 0x98000), (0x1486000, 0x4A000))
 
 # Every level by the name the game's stage menu gives it (menu/message/us/name/stage.msg),
-# in story order -> its id: the number in map/mNNN, and what STAGE holds.
+# in story order -> its id: the number in map/mNNN, and what STAGE and LEVEL hold.
 LEVELS = {name: i for i, name in enumerate((
     "Bamboo Thicket", "Forbidden Mansion", "Mountain Gates", "Ancient Capital", "Palace of Gold",
     "A Clouded Moon", "Restless Sea", "Tower of Water", "Floating Tomb", "The Green Cave",

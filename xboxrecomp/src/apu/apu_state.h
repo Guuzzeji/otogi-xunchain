@@ -478,6 +478,7 @@ struct MCPXAPUState {
     QemuCond cond;
     QemuCond idle_cond;
     bool pause_requested;
+    bool host_paused;           /* the host holds the game (mcpx_apu_host_pause) */
     bool is_idle;
 
     MemoryRegion *ram;

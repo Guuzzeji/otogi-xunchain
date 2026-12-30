@@ -57,6 +57,7 @@ var full = false;
 var window: ?*sdl.SDL_Window = null;
 
 fn setFull(on: bool) void {
+    if (harness.on) return; // a test never covers the user's screen
     full = on;
     var mode: sdl.SDL_DisplayMode = undefined;
     // No mode is borderless.
@@ -353,6 +354,12 @@ fn glInit() bool {
     const flags = sdl.SDL_WINDOW_RESIZABLE | (if (host.windows) 0 else sdl.SDL_WINDOW_OPENGL) | (if (hidden) sdl.SDL_WINDOW_HIDDEN else 0);
     window = sdl.SDL_CreateWindow("Otogi: Myth of Demons", @intCast(bbw() * scale), @intCast(480 * scale), flags) orelse return false;
     applyWindow();
+    if (harness.on) if (std.c.getenv("RECOMP_HARNESS_SIZE")) |s| { // WxH, to test a screen's shape
+        var it = std.mem.tokenizeScalar(u8, std.mem.span(s), 'x');
+        const w = std.fmt.parseInt(c_int, it.next() orelse "", 10) catch 0;
+        const h = std.fmt.parseInt(c_int, it.next() orelse "", 10) catch 0;
+        if (w > 0 and h > 0) _ = sdl.SDL_SetWindowSize(window, w, h);
+    };
     if (!(if (host.windows) angleContext() else sdlContext())) return false;
     // The NV2A does not clip on depth, it clamps (as xemu does): Otogi's sky
     // dome lies past the far plane.
@@ -2016,6 +2023,7 @@ fn extend2d(verts: [*]const u8, stride: u32, n: u32, xprim: u32) ?[]const u8 {
     ext_buf.appendSlice(alloc, verts[0 .. n * stride]) catch return null;
     const v = ext_buf.items;
     const off: f32 = @floatFromInt((bbw() - 640) / 2);
+    const off_r = @as(f32, @floatFromInt(bbw() - 640)) - off; // the pillars total an odd 213: the right one is a pixel wider
     const f = struct {
         fn at(b: []u8, i: usize) *align(1) f32 {
             return @ptrCast(b[i..][0..4]);
@@ -2058,13 +2066,46 @@ fn extend2d(verts: [*]const u8, stride: u32, n: u32, xprim: u32) ?[]const u8 {
         for (0..ntc) |c| grad[c] = (f(v, b * stride + tc + 4 * c).* - f(v, ai * stride + tc + 4 * c).*) / dx;
         for (g..g + group) |i| {
             const x = f(v, i * stride);
-            const d: f32 = if (x.* <= 0.5) -off else if (x.* >= 639) off else continue;
+            const d: f32 = if (x.* <= 0.5) -off else if (x.* >= 639) off_r else continue;
             x.* += d;
             for (0..ntc) |c| f(v, i * stride + tc + 4 * c).* += d * grad[c];
         }
     }
     ext_buf.appendSlice(alloc, ext_tail.items) catch return null;
     return ext_buf.items;
+}
+
+var row_buf: std.ArrayList(u8) = .empty;
+
+/// 2D that ends at the bottom of the screen reaches the buffer's last row. The
+/// game stops some of it a row short, at y 479 (the menus' lower band runs from
+/// 352 to 479, the upper one's 0 to 127 mirrored), which left a line of the
+/// layer beneath. And the rows the scale adds sit up to 1 - 1/scale below the
+/// last guest pixel centre (479): past the end of a quad drawn to 479.5, and
+/// past where a flipped tile's texture wraps (the title's lower border, v 0.99
+/// to -0.01). A quad ending in that row or on the edge has its bottom vertices
+/// moved to 480 plus that much, so those rows show what the guest's last row
+/// would. Returns the edited vertices, or null when no quad ends there.
+fn bottom2d(verts: [*]const u8, stride: u32, n: u32, xprim: u32) ?[]const u8 {
+    const group: u32 = if (xprim == 8) 4 else if (n <= 6) n else return null;
+    const to = 481 - 1 / @as(f32, @floatFromInt(scale));
+    var out: ?[]u8 = null;
+    var g: u32 = 0;
+    while (g + group <= n) : (g += group) {
+        var hi: f32 = -1e9;
+        for (g..g + group) |i| hi = @max(hi, std.mem.bytesToValue(f32, verts[i * stride + 4 ..][0..4]));
+        if (hi < 479 or hi > 480 or hi == to) continue;
+        if (out == null) {
+            row_buf.clearRetainingCapacity();
+            row_buf.appendSlice(alloc, verts[0 .. n * stride]) catch return null;
+            out = row_buf.items;
+        }
+        for (g..g + group) |i| {
+            const y: *align(1) f32 = @ptrCast(out.?[i * stride + 4 ..][0..4]);
+            if (y.* == hi) y.* = to;
+        }
+    }
+    return out;
 }
 
 /// Translate a vertex program's microcode once; genVs needs the result.
@@ -2212,16 +2253,28 @@ fn drawGl(xprim: u32, n: u32, idx: ?[*]align(1) const u16, up: ?[*]const u8, up_
         var bytes = (hi - lo + 1) * stride;
         const xs = if (p.key.rhw != 0) xSpan(src, stride, hi - lo + 1) else [2]f32{ 1, 1 };
         if (logging and p.key.rhw != 0) std.debug.print("       x={d:.1}..{d:.1} n={d} prim={d} idx={}\n", .{ xs[0], xs[1], n, xprim, idx != null });
+        // 2D ending at the bottom of the screen reaches the last row (bottom2d). Not a draw
+        // of a render target: a post effect's copy of the screen keeps its scale.
+        if (p.key.rhw != 0 and target_fbo == fbo and idx == null and for (d.tex) |t| {
+            if (t.rt) break false;
+        } else true) if (bottom2d(src, stride, n, xprim)) |b2| {
+            src = b2.ptr;
+        };
         // 2D at a screen edge reaches the wide buffer's edge (backgrounds, banners, tiled
         // pictures, fades, letterbox bars); one spanning the width that extend2d cannot
         // edit, or that draws a back buffer copy back (it holds the whole buffer), stretches.
+        // A copy not laid on the screen from its left edge (the title's growing ripple) keeps
+        // its 4:3 place and size, but is not cut off at the 4:3 picture's edges.
         // A movie frame stays 4:3 (isMovie).
         if (p.key.rhw != 0 and target_fbo == fbo and wide() > 1 and (xs[0] <= 0.5 or xs[1] >= 639) and !d.tex[0].movie) {
-            const copy = for (d.tex) |t| {
-                if (t.copy or (xs[0] <= 0.5 and xs[1] >= 639 and t.still)) break true;
-            } else false;
-            const ext = if (!copy and idx == null and vp.x == 0 and vp.w == 640) extend2d(src, stride, n, xprim) else null;
-            if (logging) std.debug.print("       edge: copy={} ext={}\n", .{ copy, ext != null });
+            var copy = false;
+            var still = false;
+            for (d.tex) |t| {
+                copy = copy or t.copy;
+                still = still or (xs[0] <= 0.5 and xs[1] >= 639 and t.still);
+            }
+            const ext = if (idx != null or vp.x != 0 or vp.w != 640) null else if (copy and @abs(xs[0]) > 0.5) src[0..bytes] else if (copy or still) null else extend2d(src, stride, n, xprim);
+            if (logging) std.debug.print("       edge: copy={} still={} ext={}\n", .{ copy, still, ext != null });
             if (ext) |e| {
                 src = e.ptr;
                 bytes = @intCast(e.len);
@@ -2363,6 +2416,9 @@ const Frame = struct {
     resolved: usize = 0, // ops frameResolve has done
     stats: Stats = .{},
     eye: [3]f32 = .{ 0, 0, 0 },
+    player: [3]f32 = .{ 0, 0, 0 },
+    yaw: f32 = 0, // the camera's
+    level: i32 = -1,
     id: u32 = 0, // under a test harness, the tick it shows
     shots: u32 = 0, // pictures of it to write (harness.shots)
 
@@ -2941,9 +2997,12 @@ fn renderThread() void {
         lock();
         while (pending == null) {
             const idle = sync_req == null;
-            if (idle) wait(10);
+            if (idle) wait(if (harness.on) 1 else 10); // a test's menu input is waiting for us
             unlock();
-            if (idle) pumpEvents() else serveSync();
+            if (idle) {
+                pumpEvents();
+                serveMenus();
+            } else serveSync();
             lock();
         }
         returned = fr_prev;
@@ -2985,6 +3044,7 @@ fn renderThread() void {
             while (next < due - slot * 0.5) : (next = @max(shown_at + slot, nowMs() + fr_pass_ms)) {
                 serveSync();
                 const t0 = nowMs();
+                if (harness.on) host.sleepMs(@atomicRmw(u32, &harness.slow_pass, .Xchg, 0, .monotonic));
                 blitFbo(hold[hold_at].fbo, fbo);
                 frameReplay(fr_prev, cur, 0, cur.ops.items.len, @floatCast((next - last_present) / period));
                 sync_have = 0;
@@ -3020,17 +3080,66 @@ fn renderThread() void {
         // early until the game is back on time. One period was all of the slack, and
         // at 60 a 17 ms hitch (a swap that waits two refreshes) was game time lost.
         last_present = pacer.anchor(now, due, if (logic_rate.on and !harness.on) catch_up else period);
+        frameLog(cur);
         frameStats(cur);
         @atomicStore(u32, &drawn, cur.id, .release);
         if (frame % 256 == 0) meshSweep();
         // Debug menu pause or the settings page: show this frame until resumed or stepped.
+        // The sound chip stops with the game: left running it plays the music
+        // until its stream runs out, and looping effects for good.
+        var held = false;
         while (debug_menu.holdFrame()) {
+            if (!held) mcpx_apu_host_pause(1);
+            held = true;
             serveSync();
+            serveMenus();
             showFbo(hold[1 - hold_at].fbo);
-            host.sleepMs(10);
+            host.sleepMs(if (harness.on) 1 else 10);
         }
+        if (held) mcpx_apu_host_pause(0);
     }
 }
+
+extern fn mcpx_apu_host_pause(paused: c_int) void; // xboxrecomp/src/apu/apu_core.c
+
+/// RECOMP_FRAME_LOG=1 (settings.ini: frame_log = 1): what every game frame cost and where the
+/// player and the camera were, a line each, for tests/e2e/perf.py to map. Before frameStats.
+fn frameLog(f: *const Frame) void {
+    const log = struct {
+        var file: ?*std.c.FILE = null;
+        var tried = false;
+        var at: f64 = 0;
+    };
+    if (!log.tried) {
+        log.tried = true;
+        if (std.c.getenv("RECOMP_FRAME_LOG")) |e| if (e[0] != '0') {
+            host.mkdir("logs");
+            log.file = std.c.fopen("logs/frames.csv", "w");
+            csv(log.file, "frame,level,x,y,z,eye_x,eye_y,eye_z,yaw,game_ms,render_ms,total_ms,longest_gap_ms,shown,draws,uploads\n", .{});
+        };
+    }
+    if (log.file == null) return;
+    const now = nowMs();
+    defer log.at = now;
+    if (log.at == 0) return;
+    csv(log.file, "{d},{d},{d:.0},{d:.0},{d:.0},{d:.0},{d:.0},{d:.0},{d:.3},{d:.2},{d:.2},{d:.2},{d:.2},{d},{d},{d}\n", .{
+        f.id,           f.level,          f.player[0], f.player[1], f.player[2],     f.eye[0],        f.eye[1], f.eye[2], f.yaw,
+        f.stats.work_ms, rstats.render_ms, now - log.at, frame_gap,   shown - frame_shown, f.stats.draws, rstats.uploads,
+    });
+    frame_gap = 0;
+    frame_shown = shown;
+}
+var frame_gap: f64 = 0; // longest time between shown frames since the last line
+var frame_shown: u32 = 0;
+
+fn csv(file: ?*std.c.FILE, comptime fmt: []const u8, args: anytype) void {
+    var buf: [256]u8 = undefined;
+    const line = std.fmt.bufPrint(&buf, fmt, args) catch return;
+    if (file) |o| _ = std.c.fwrite(line.ptr, 1, line.len, o);
+    // Whole at every end of the game, a kill too.
+    if (file) |o| _ = fflush(o);
+}
+extern "c" fn fflush(*std.c.FILE) c_int;
 
 /// `last` for the debug menu, and RECOMP_FPS=1: game frames and shown frames
 /// per second, guest work per frame (and the part inside draw()), draws per
@@ -3083,6 +3192,18 @@ fn showFbo(src: gl.GLuint) void {
     swapWindow();
 }
 
+/// The test harness's input for our menus, then the menus drawn over the frame on show:
+/// twice, as a click's command changes them in the next one.
+fn serveMenus() void {
+    if (!harness.menusAsked()) return;
+    pumpEvents();
+    showFbo(hold[1 - hold_at].fbo);
+    blitWindow(hold[1 - hold_at].fbo);
+    if (harness.menusPicture()) writeShot("logs/menu.bmp", .{}) catch {};
+    swapWindow();
+    harness.menusDone();
+}
+
 var swap_at: f64 = 0;
 var swap_gap: f64 = 0; // longest time between shown frames, for RECOMP_FPS
 
@@ -3090,7 +3211,10 @@ fn swapWindow() void {
     swapBuffers();
     shown += 1;
     const now = nowMs();
-    if (swap_at != 0) swap_gap = @max(swap_gap, now - swap_at);
+    if (swap_at != 0) {
+        swap_gap = @max(swap_gap, now - swap_at);
+        frame_gap = @max(frame_gap, now - swap_at);
+    }
     swap_at = now;
     pumpEvents();
 }
@@ -3107,8 +3231,11 @@ fn blitWindow(src: gl.GLuint) void {
     gl.glClearColor(0, 0, 0, 1);
     gl.glClear(gl.GL_COLOR_BUFFER_BIT);
     const bw: i32 = @intCast(bbw());
-    const w: i32 = @min(sz[0], @divTrunc(sz[1] * bw, 480));
-    const h: i32 = @divTrunc(w * 480, bw);
+    // The picture's aspect, not the buffer's: 853 columns are a third of a pixel short of
+    // 16:9, which left a black column at the right of a 16:9 window.
+    const aspect = 640.0 * wide() / 480.0;
+    const w: i32 = @min(sz[0], @as(i32, @intFromFloat(@round(@as(f32, @floatFromInt(sz[1])) * aspect))));
+    const h: i32 = @min(sz[1], @as(i32, @intFromFloat(@round(@as(f32, @floatFromInt(w)) / aspect))));
     const x = @divTrunc(sz[0] - w, 2);
     const y = @divTrunc(sz[1] - h, 2);
     gl.glBlitFramebuffer(0, 0, bw * @as(i32, @intCast(scale)), @intCast(480 * scale), x, y + h, x + w, y, gl.GL_COLOR_BUFFER_BIT, gl.GL_LINEAR);
@@ -3232,12 +3359,17 @@ export fn sub_000F4D00() void {
     defer harness.tick();
     defer cheats.tick();
     logic_rate.tick(mem32(g_esp));
+    harness.swap_from = mem32(g_esp);
     sub_000F4D00_gen();
     if (!ready()) return;
     build.stats = stats;
     build.shots = harness.shots;
     stats = .{};
     build.eye = .{ d3d.memf(0x1386AB4), d3d.memf(0x1386AB8), d3d.memf(0x1386ABC) };
+    build.yaw = d3d.memf(0x1386AC4);
+    build.player = .{ d3d.memf(0x13C9210), d3d.memf(0x13C9214), d3d.memf(0x13C9218) };
+    // -1 outside a level (cheats.zig, tests/e2e/otogi.py live()).
+    build.level = if (mem32(0x13D8BB0) != 0 and mem32(0x1D80EC) == 0xFFFFFFFF) @bitCast(mem32(0x2F5788)) else -1;
     gframe += 1;
     // The frame goes to the render thread once it has shown the one before
     // (that wait is the 30 Hz pacing); the one before that comes back to fill.

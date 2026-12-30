@@ -1,15 +1,16 @@
 """MCP server: an agent plays the game through these tools, one game at a time, hidden and
 silent. .mcp.json starts it. Needs `mcp` in .venv and a build in logs/e2e/build.
 """
-import functools, os, re, threading
+import functools, math, os, re, threading
 from typing import Annotated, Literal
 
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
-from otogi import LEVELS, ROOT, GameDied, position
-from otogi import enemies as read_enemies
+from menus import KEYS, ours
+from otogi import LEVELS, ROOT, GameDied, strip
+import sound, world
 from session import BUILD, MAX_TICKS, Session, check_held, parse_inputs, save
 
 NAME = f"mcp-{os.getpid()}"  # its folder in logs/e2e: agents at the same time do not meet
@@ -18,7 +19,7 @@ OUT = ROOT / "logs" / "e2e" / NAME
 server = MCPServer("otogi", instructions="""Plays Otogi: Myth of Demons, one tick at a time (1/30 s; with the setting logic_fps 60 or 72, 1/60 or 1/72 s). Call start first; the game stands still between calls. \
 The same start and the same steps always give the same game, so any moment can be replayed. \
 Buttons: a jumps, b light attack, y great attack, rt dashes, start pauses; sticks lup ldown lleft lright (move), rup rdown rleft rright (camera). Join with +.""")
-lock = threading.Lock()
+lock = threading.RLock()  # key and click call own_menus
 session: Session | None = None
 pictures_taken = 0
 Ticks = Annotated[int, Field(ge=1, le=MAX_TICKS)]
@@ -94,7 +95,7 @@ def step(inputs: Annotated[str, Field(description="'<ticks> <buttons held>' in o
 
 
 @tool
-def run_until(condition: Annotated[str, Field(description="'hp < 500', 'action == 0', 'level == Red Sea', 'x > -70000', 'live == true', 'u32:0x1D80EC == 1'. Names: tick live scene level hp hp_max action x y z, or kind:address")],
+def run_until(condition: Annotated[str, Field(description="'hp < 500', 'action == 0', 'level == Red Sea', 'x > -70000', 'live == true', 'enemies == 0', 'enemy3.hp < 500', 'u32:0x1D80EC == 1'. Names: tick live scene level screen item question hp hp_max action x y z enemies enemy<slot>.<field>, or kind:address")],
               ticks: Ticks = 600, held: str = "") -> dict:
     """Play, `held` down, until the condition is true, `ticks` at most."""
     n = game().run_until(condition, ticks, check_held(held))
@@ -103,20 +104,9 @@ def run_until(condition: Annotated[str, Field(description="'hp < 500', 'action =
 
 @tool
 def state() -> dict:
-    """Tick, level, health, player position (x, y up, z), action (0 stands, 8 light attack), camera, whether a scene plays, and a hash of
+    """Tick, level, the menu on screen, the item its cursor is on and what it asks, health, player position (x, y up, z), action (0 stands, 8 light attack), camera, whether a scene plays, and a hash of
     all the game's variables: equal hashes at equal ticks mean two runs are the same."""
     return game().state()
-
-
-@tool
-def enemies(count: Annotated[int, Field(ge=1, le=64)] = 12) -> list[dict]:
-    """The enemies nearest the player: distance, health, position, angle, state (its behaviour now), seconds in that state,
-    age in ticks. The id stays the same while one lives."""
-    at = position(game().g)
-    found = [dict(id=f"0x{e['id']:X}", distance=round(sum((a - b) ** 2 for a, b in zip(e["position"], at)) ** 0.5),
-                  hp=e["hp"], position=[round(v) for v in e["position"]], angle=round(e["angle"], 3), state=e["state"],
-                  state_seconds=round(e["state_time"] / 30, 2), age=e["age"]) for e in read_enemies(game().g)]
-    return sorted(found, key=lambda e: e["distance"])[:count]
 
 
 @tool
@@ -150,12 +140,113 @@ def metrics() -> dict:
 
 
 @tool
+def heard(seconds: Annotated[int, Field(ge=1, le=60)] = 10) -> dict:
+    """The last seconds of sound, judged: loudness of each (0 to 32767), roughness (music and voices under 0.2, noise
+    about 0.5) and faults: silence of 3 s and more, noise. Needs start(wav=True). Loading screens are silent."""
+    g = game()
+    if not g.how["wav"]:
+        raise ToolError("nothing is recorded: start with wav=True")
+    each = sound.heard(OUT / "audio.wav", max(0, sound.recorded(g.g) - seconds - 1))
+    return dict(loudness=[round(l) for l, _ in each], roughness=[round(r, 3) for _, r in each], faults=sound.faults(each))
+
+
+@tool
 def speed(times: Annotated[float, Field(ge=0, le=8)]) -> str:
     """For a watching user: 1 is the game's speed, 0.25 slow motion, 0 (the start) as fast as it runs. Only the
     wait between ticks changes, never what happens; pictures need no slow motion."""
     game().g.speed(times)
     game().how["speed"] = times
     return f"speed {times:g}"
+
+
+@tool
+def key(name: Annotated[str, Field(description=f"One of: {', '.join(KEYS)}")]) -> list[dict]:
+    """Press and let go a key, for our own menus: f10 opens pause and settings (arrows, enter, esc, q and e for
+    tabs; the game stands still, so close it before the next step), f1 the debug menu. Returns what they show."""
+    game().key(name)
+    return own_menus()
+
+
+@tool
+def click(what: Annotated[str, Field(description="An element's id or its text, from own_menus")]) -> list[dict]:
+    """Click in our own menus (F1, F10). Returns what they show then."""
+    game().click(what)
+    return own_menus()
+
+
+@tool
+def own_menus() -> list[dict]:
+    """What our own menus (F10, F1) show: each control and text with its box (x y w h, pixels), how much of it can be
+    seen (1 all), and focus (2: with its ring drawn)."""
+    return [dict(id=e.id, text=e.text, box=e.box, shown=round(e.shown, 2), focus=e.focus, control=e.stop, classes=e.classes)
+            for e in ours(game().g) if e.text or e.stop]
+
+
+@tool
+def own_menus_picture() -> list:
+    """Our own menus as drawn, also while F10 holds the game (screenshot needs the game to run on)."""
+    ours(game().g, picture=True)
+    path = strip([OUT / "logs" / "menu.bmp"], picture("menu"), cols=1, shrink=1, label=False)
+    return [str(path), Image(path)]
+
+
+Degrees = Annotated[float, Field(ge=-360, le=360)]
+
+
+@tool
+def place(x: float, y: float, z: float, facing: Annotated[Degrees | None, Field(description="0 is +z, 90 is +x")] = None) -> str:
+    """Put the player somewhere, from the next step; they fall to the ground from there, or out of the level where there
+    is none. y is up; the player is some 1,300 tall."""
+    game().place(x, y, z, None if facing is None else math.radians(facing))
+    return "placed: step some 60 ticks for them to land"
+
+
+@tool
+def enemies() -> list[dict]:
+    """The living enemies that are in the level now (more come as the player gets near): slot, hp, place, facing in
+    degrees, how far away, behaviour (17 comes for the player, 18 closes in, 13 stands; differs by kind), action."""
+    return [e._asdict() | dict(x=round(e.x), y=round(e.y), z=round(e.z), yaw=round(math.degrees(e.yaw)), away=round(e.away))
+            for e in world.enemies(game().g)]
+
+
+@tool
+def set_enemy(slot: Annotated[int, Field(ge=0, lt=world.FOE_MAX)], at: Annotated[list[float] | None, Field(min_length=3, max_length=3, description="x, y, z")] = None,
+              hp: Annotated[int | None, Field(ge=0)] = None, behaviour: Annotated[int | None, Field(ge=0, le=255)] = None,
+              hold: Annotated[bool | None, Field(description="True keeps it standing where it is, false lets it go")] = None) -> list[dict]:
+    """Move an enemy, set its health, switch its behaviour, or hold it. Returns the enemies."""
+    if slot not in [e.slot for e in world.enemies(game().g)]:
+        raise ToolError(f"no living enemy {slot} here now: see enemies")
+    game().enemy(slot, at, hp, behaviour, hold)
+    return enemies()
+
+
+@tool
+def freeze(on: bool) -> str:
+    """Hold the world still, without the pause menu or the on-screen display, to look around with camera. The game
+    goes on, with its own camera, when off."""
+    game().freeze(on)
+    return "frozen: use camera, then screenshot" if on else "goes on"
+
+
+@tool
+def camera(at: Annotated[list[float], Field(min_length=3, max_length=3, description="x, y, z")], yaw: Degrees, pitch: Annotated[float, Field(ge=-89, le=89, description="Down is positive")] = 0,
+           away: Annotated[float, Field(ge=0, description="0: the camera is at `at`. Else it looks at that point from so far: 4000 for the player")] = 0) -> str:
+    """Put the camera anywhere while frozen; screenshot then shows it. yaw 0 looks along +z, 90 along +x."""
+    game().look(tuple(at), math.radians(yaw), math.radians(pitch), away)
+    return "set"
+
+
+@tool
+def left_out() -> dict:
+    """While frozen: is something in view here and yet not drawn, as things at the edges once were in widescreen? Counts
+    the picture's points (every 3rd pixel) that change once the game may leave nothing out. A few are noise."""
+    g = game()
+    if not g.how["pictures"]:
+        raise ToolError("this session draws nothing: start with pictures=True")
+    t0 = g.g.ticks
+    points = world.left_out(g.g)
+    g._played(t0, "")
+    return dict(points=len(points), columns=[min(x for x, _ in points), max(x for x, _ in points)] if points else None)
 
 
 Kind = Literal["u8", "u16", "u32", "i32", "f32"]

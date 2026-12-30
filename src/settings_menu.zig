@@ -178,7 +178,7 @@ pub fn command(cmd: []const u8, val: []const u8) bool {
     } else if (eql(u8, cmd, "settings")) {
         go(.settings);
     } else if (eql(u8, cmd, "tab")) {
-        tab = std.meta.stringToEnum(logic.Tab, val) orelse tab;
+        tab = std.meta.stringToEnum(logic.Tab, val) orelse return false; // the debug menu has tabs too
         go(.settings);
     } else if (eql(u8, cmd, "quit-ask")) {
         to_launcher = eql(u8, val, "launcher");

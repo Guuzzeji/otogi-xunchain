@@ -1,6 +1,6 @@
 # XMV attract-mode movie (`otogi_us_promo.xmv`) plays through the host
 
-Area: core-game · Status: fixed · Issues: none · Stages: none (milestone M4) · Updated: 2026-12-21
+Area: core-game · Status: fixed · Issues: none · Stages: none (milestone M4) · Updated: 2026-12-30
 
 ## Summary
 The attract-mode trailer (`otogi_us_promo.xmv`, title idle about 25 s) runs the lifted movie step. It decodes to a YUY2 texture, draws it into an offscreen target, then draws that to the screen. `RECOMP_NO_MOVIE=1` skips it.
@@ -27,5 +27,10 @@ void sub_000F8F80(void) {}           /* D3DDevice_DrawVerticesUP: replaced */
     The back buffer is the surface the device sets first (`0x1067D4`; Swap rotates its Data). The old device+0x1A14
     read was garbage on 5455.
 
-## Open
-- The trailer's 4:3 black sides in widescreen were changed in commit `d12b13d` (Keep the title trailer 4:3 with black sides in widescreen); not re-checked here.
+- Under the test harness its clock stands still inside a tick, and the movie waits there: Sleep (`sub_000E2BB0`) called
+  from `0xC82C6` and `0x1463F5`, and `sub_001466A8` (XMVDecoder_GetNextFrame) until it has a frame. `src/manual.zig`
+  moves the clock at each. It starts at about tick 1506.
+
+## Tested
+2026-12-30, issue #9: `test_trailer_sides_are_clean` takes a picture every 20 ticks for 200 ticks: black sides at the
+4:3 edges, no smear, same pictures in two runs. The black sides came with commit `d12b13d`.

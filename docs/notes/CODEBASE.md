@@ -22,7 +22,8 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
 - `seeds/manual.h`: which guest functions the host replaces or wraps; the lifter reads it (`--exclude-manual`).
 - `settings.ini`: the template the launcher installs, one comment block per setting.
 - `src/`: the game's host. `setup/`: the launcher. `docs/`: these notes and the screenshots.
-- `tests/e2e/`: Python scripts that play the game through the harness (local only: they need the disc's files).
+- `tests/e2e/`: Python scripts that play the game through the harness (local only: they need the disc's files);
+  `perf.py` there measures and maps what frames cost (`docs/notes/toolchain/performance-tests.md`).
   `run.py` builds and runs the scenarios on Windows and in WSL; `mcp_server.py` lets an agent play (`.mcp.json`).
 - `.github/`: CI and the nightly pre-release (`ci.yml`), the PR check (`pr.yml`), the release (`release.yml`), `check-baseline.sh`.
 - `.claude/skills/`: `clean-up`, `game-testing`, `notes`, `readme`, `ux-review`, `vm-testing`. `.claude/agents/`: `game-tester`.
@@ -35,8 +36,9 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
 - `d3d.zig`: the guest side of the D3D8 HLE: guest memory, XDK 5455 addresses and enums, vertex formats, texture
   formats, the NV2A vertex program translator, the dirty-state rules for recorded pushbuffers.
 - `gl_hle.zig` (largest file): the game's D3D8 replayed on GL ES 3 (ANGLE on Windows, Mesa on Linux). Setters
-  mirror state; `draw`, Clear, CopyRects and Swap are recorded; the render thread draws them. Also: widescreen
-  edge rules, frame interpolation (`frameMatch`, `frameReplay`), mesh cache, shader cache and list (`warm`).
+  mirror state; `draw`, Clear, CopyRects and Swap are recorded; the render thread draws them. Also: 2D edge rules
+  (`extend2d` for widescreen, `bottom2d`), frame interpolation (`frameMatch`, `frameReplay`), mesh cache, shader
+  cache and list (`warm`).
 - `pacer.zig`: the running cost of one in-between frame, which decides how many are drawn; the arithmetic of other
   tick rates.
 - `logic_rate.zig`: `logic_fps`: the game's step at 60 or 72 and the hooks that correct what ignores it.
@@ -68,6 +70,8 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
 4. Render thread (`renderThread`): draws in-between frames blended from the last two game frames (when
    `framerate` > 30), then the frame itself, then the menus and overlay (`blitWindow`, RmlUi), then presents.
    It also pumps SDL events and polls the pads (`input.poll`); the game thread reads the last pad state.
+   While the pause menu or the F1 menu's Pause holds the frame (`debug_menu.holdFrame`), it shows that frame again
+   and holds the sound chip with it (`mcpx_apu_host_pause`).
 5. Read-backs (a game lock of a GPU-only surface) make the game thread wait while the render thread draws what
    is recorded so far (`serveSync`).
 

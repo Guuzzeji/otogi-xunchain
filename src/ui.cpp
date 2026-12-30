@@ -191,9 +191,11 @@ extern "C" int ui_pad(int i, int b) {
 }
 
 // Focus the first control, with the focus ring (the page just opened: lay it
-// out first, its controls were hidden).
+// out first, its controls were hidden, and fit its picture, which moves them).
 extern "C" void ui_focus_first(int i) {
     if (!doc[i]) return;
+    ctx[i]->Update();
+    fitPictures(ctx[i]);
     ctx[i]->Update();
     doc[i]->Focus();
     focusFirst(i);
@@ -220,6 +222,43 @@ extern "C" void ui_bars(const char* id, const float* v, int n, int at, float max
         for (int y = 0; y < graph_h; y++) g->px[y * g->w + k] = y >= graph_h - h ? 0xFF4BA8D4u : 0; // RGBA #d4a84b, row 0 the top
     }
     g->dirty = true;
+}
+
+// What is shown, for the test harness: a line per element that has an id or text of its own
+// or takes the focus, its fields split by tabs: context, id, tag, classes, box (x y w h, px),
+// what of the window it may show in (x y w h), px its content is wider than it, focusable,
+// focus (1, or 2 with the ring), text.
+static void dump(int i, Rml::Element* e, Rml::String& out) {
+    if (!e->IsVisible()) return;
+    Rml::String text;
+    for (int k = 0; k < e->GetNumChildren(true); k++)
+        if (auto t = rmlui_dynamic_cast<Rml::ElementText*>(e->GetChild(k))) text += t->GetText();
+    if (e->GetTagName() == "input") text = e->GetAttribute<Rml::String>("value", "");
+    for (char& c : text)
+        if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+    text = Rml::StringUtilities::StripWhitespace(text);
+    const bool stop = e->GetComputedValues().tab_index() == Rml::Style::TabIndex::Auto;
+    if (!e->GetId().empty() || !text.empty() || stop) {
+        const auto p = e->GetAbsoluteOffset(Rml::BoxArea::Border);
+        const auto s = e->GetBox().GetSize(Rml::BoxArea::Border);
+        const auto d = ctx[i]->GetDimensions();
+        Rml::Rectanglei clip = Rml::Rectanglei::FromSize(d);
+        Rml::Rectanglei r;
+        if (Rml::ElementUtilities::GetClippingRegion(e, r)) clip = clip.IntersectIfValid(r);
+        const int focus = ctx[i]->GetFocusElement() != e ? 0 : e->IsPseudoClassSet("focus-visible") ? 2 : 1;
+        out += Rml::CreateString("%d\t%s\t%s\t%s\t%d %d %d %d\t%d %d %d %d\t%d\t%d\t%d\t%s\n", i, e->GetId().c_str(), e->GetTagName().c_str(),
+            e->GetClassNames().c_str(), int(p.x), int(p.y), int(s.x), int(s.y), clip.Left(), clip.Top(), clip.Width(), clip.Height(),
+            int(e->GetScrollWidth() - e->GetClientWidth()), stop, focus, text.c_str());
+    }
+    for (int k = 0; k < e->GetNumChildren(); k++) dump(i, e->GetChild(k), out);
+}
+
+extern "C" const char* ui_dump() {
+    static Rml::String out;
+    out.clear();
+    for (int i = 0; i < 2; i++)
+        if (doc[i] && doc[i]->IsVisible()) dump(i, doc[i], out);
+    return out.c_str();
 }
 
 // One frame of the contexts whose document is shown, over the window (w x h

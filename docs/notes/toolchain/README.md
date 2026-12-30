@@ -13,3 +13,4 @@ Zig, Python, the lifter pipeline, game data, and the CI, release and versioning 
 - [ci-and-pr-checks.md](ci-and-pr-checks.md): ci.yml and pr.yml checks, and the nightly pre-release.
 - [release-workflow.md](release-workflow.md): the manual release run, auto bump from PR boxes, and what it publishes.
 - [test-harness.md](test-harness.md): `RECOMP_HARNESS`: step the game from a Python script, silent, the same every run.
+- [performance-tests.md](performance-tests.md): `frame_log`, heatmaps of where the game is slow, and comparing two builds.

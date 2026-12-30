@@ -155,6 +155,8 @@ export fn sub_00016A80() void {
         ratio.* /= @import("gl_hle.zig").wide();
         const fov: *volatile f32 = @ptrCast(mem32(g_esp + 4));
         fov.* = @min(fov.* * @import("cheats.zig").envScale("RECOMP_FOV"), 2.6);
+        const asked = @import("harness.zig").cull_fov;
+        if (asked != 0) fov.* = asked;
     }
     sub_00016A80_gen();
 }
@@ -189,13 +191,27 @@ export fn sub_000167B0() void {
     }
 }
 
+/// XMVDecoder_GetNextFrame(decoder, surface, *status, *time), stdcall. The trailer asks again
+/// and again until the next picture is due (status 0: not yet); under a test that is a millisecond on.
+extern fn sub_001466A8_gen() void;
+export fn sub_001466A8() void {
+    const harness = @import("harness.zig");
+    const status = arg(3);
+    sub_001466A8_gen();
+    if (harness.stepped and mem32(status).* == 0) harness.spin();
+}
+
 /// XAPI Sleep(ms), stdcall. The sound streamer (0x72DA0, the game's only other
 /// thread) sleeps 33 ms between passes; under a test it waits for the next tick.
 extern fn sub_000E2BB0_gen() void;
 export fn sub_000E2BB0() void {
     const harness = @import("harness.zig");
-    if (!harness.on or mem32(g_esp).* != 0x72E2C) return sub_000E2BB0_gen();
-    harness.soundWait();
+    if (!harness.stepped) return sub_000E2BB0_gen();
+    switch (mem32(g_esp).*) {
+        0x72E2C => harness.soundWait(),
+        0xC82C6, 0x1463F5 => harness.spin(), // the trailer: its first picture, its end
+        else => return sub_000E2BB0_gen(),
+    }
     ret(0, 4);
 }
 
@@ -205,7 +221,7 @@ extern fn sub_00072E60_gen() void;
 export fn sub_00072E60() void {
     const harness = @import("harness.zig");
     sub_00072E60_gen();
-    if (harness.on and g_eax == 0) harness.spin();
+    if (harness.stepped and g_eax == 0) harness.spin();
 }
 
 /// Stop a stream (this* in ecx): command 3 at +0x1EC, then spins until the sound
@@ -215,7 +231,7 @@ extern fn sub_00072A50_gen() void;
 export fn sub_00072A50() void {
     const harness = @import("harness.zig");
     const s = g_ecx;
-    if (!harness.on or mem32(s + 0x250).* == 0) return sub_00072A50_gen();
+    if (!harness.stepped or mem32(s + 0x250).* == 0) return sub_00072A50_gen();
     mem32(s + 0x1EC).* = 3;
     while (mem32(s + 0x1E8).* != 5 or mem32(s + 0x1EC).* != 0) harness.spin();
     ret(1, 0);
@@ -239,7 +255,7 @@ export fn sub_0006EDF0() void {
     // 0x6EF50 stops a sound, then loops on this until bit 0 (playing) clears. A player's log, with
     // the game's logic at 60, shows that loop never ending: after a second, say it stopped.
     // ponytail: bounds the freeze; why DirectSound never reported the stop is unexplained.
-    const stopping = !@import("harness.zig").on and mem32(g_esp).* == 0x6EF6C;
+    const stopping = !@import("harness.zig").stepped and mem32(g_esp).* == 0x6EF6C;
     sub_0006EDF0_gen();
     if (!stopping) return;
     const wait = struct {
@@ -344,7 +360,7 @@ export fn sub_0016EC54() void {
     var report: [20]u8 = undefined;
     _ = usb_gamepad_report(@intCast(arg(1) -% 1), &report, report.len);
     const harness = @import("harness.zig");
-    if (harness.on) report[2..20].* = harness.pad;
+    if (harness.on and !harness.keys) report[2..20].* = harness.pad;
     @import("pad.zig").hostPad(report[2..20]);
     if (!std.mem.eql(u8, &pad_last, report[2..20])) {
         pad_last = report[2..20].*;

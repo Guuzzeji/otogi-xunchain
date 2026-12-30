@@ -71,7 +71,9 @@ Loading must have play's step: each model node copies it. With loading at 30 the
 
 ## Tested
 2026-12-30, Windows (RX 6700 XT); the scenarios of `tests/e2e` also in WSL2.
-- At 30: 29 of 29 levels the same in memory as a build of `a3c5ce8`. `zig build test` and `tests/e2e` pass.
+- At 30: 29 of 29 levels the same in memory as a build of `45607f3`, without this. `zig build test` passes; `tests/e2e`: Linux
+  59 passed, 1 skipped; Windows 58 of 60. The other two count blended pictures on the PC's clock and failed only while
+  Linux ran beside them: alone, 3 of 3 passes with this and without it.
 - All 29 levels load and take the same scripted moves, attacks and spells at 30, 60 and 72: no crash or hang in 87 runs.
 - A picture of each level at each rate: the same but for enemies in other places.
 - Forbidden Mansion, entered at each rate:

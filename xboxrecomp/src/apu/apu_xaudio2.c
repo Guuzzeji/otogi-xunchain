@@ -102,6 +102,13 @@ int xa2_init(void)
         goto fail;
     }
 
+    /* RECOMP_AUDIO_MUTE=1: the device runs at its real pace and nobody hears it (tests). */
+    if (xa2_env_int("RECOMP_AUDIO_MUTE", 0, 0, 1)) {
+        if (FAILED(IXAudio2MasteringVoice_SetVolume(g_xa2_master, 0.0f, XAUDIO2_COMMIT_NOW)))
+            goto fail;
+        fprintf(stderr, "[XA2] muted\n");
+    }
+
     wfx.wFormatTag      = WAVE_FORMAT_PCM;
     wfx.nChannels       = XA2_CHANNELS;
     wfx.nSamplesPerSec  = XA2_SAMPLE_RATE;
