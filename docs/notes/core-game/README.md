@@ -23,6 +23,7 @@ How the game's own code runs on the host: boot, the Xbox stand-ins (disc I/O, in
 - [field-of-view.md](field-of-view.md): the `fov` setting and how the projection uses it.
 - [sdl3-host-layer.md](sdl3-host-layer.md): SDL3 as window, input and fullscreen; keyboard capture.
 - [audio-xaudio2.md](audio-xaudio2.md): emulated APU and XAudio2 audio path.
+- [dispatch-gate-default.md](dispatch-gate-default.md): `RECOMP_DISPATCH_GATE` on; DirectSound's IRQL lock holds, so voice writes stop landing on the wrong voice (issues #59, #41).
 - [saves-path.md](saves-path.md): where saves are written and what was tested.
 - [xmv-movie.md](xmv-movie.md): the attract-mode XMV trailer through the host (`DrawVerticesUP`, YUY2).
 - [offscreen-render-targets.md](offscreen-render-targets.md): GL texture + FBO render targets keyed by guest Data.
