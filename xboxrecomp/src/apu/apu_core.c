@@ -1178,7 +1178,11 @@ static void *mcpx_apu_frame_thread(void *arg)
     qemu_mutex_lock(&d->lock);
 
     while (!qatomic_read(&d->exiting)) {
-        if (d->pause_requested && !g_test_tone.active && !g_mixer_active_count) {
+        /* host_paused (mcpx_apu_host_pause) idles the thread whatever the
+         * title, the tone and the mixer are doing. A register write from the
+         * title wakes it only to idle again. */
+        if (d->host_paused ||
+            (d->pause_requested && !g_test_tone.active && !g_mixer_active_count)) {
             d->is_idle = true;
             if (xa2_is_active())
                 xa2_expect_drain();     /* a pause, not an underrun */
@@ -1321,6 +1325,30 @@ static void mcpx_apu_resume(MCPXAPUState *d)
 {
     d->pause_requested = false;
     qemu_cond_signal(&d->cond);
+}
+
+/* The host is holding the game (a pause menu): stop the chip with it, or let
+ * it go on. Paused, the frame thread idles between two 32-sample frames:
+ * nothing is mixed, no voice or stream position moves and no interrupt is
+ * raised. The device plays out what it has queued (about 40 ms) and falls
+ * silent; on resume the thread goes on with the very next frame. Without
+ * this the chip played on while the game stood still: streamed music until
+ * its queued packets ran out, looping voices for good.
+ *
+ * A flag of its own rather than pause_requested: the title's other threads
+ * keep running while one is held, and an FECTL/SECTL write from them clears
+ * pause_requested; and letting go must not start a chip the title has off.
+ * Does not wait for the frame thread, so a render thread may call it. */
+void mcpx_apu_host_pause(int paused)
+{
+    MCPXAPUState *d = g_state;
+
+    if (!d)
+        return;
+    qemu_mutex_lock(&d->lock);
+    d->host_paused = paused != 0;
+    qemu_cond_signal(&d->cond);
+    qemu_mutex_unlock(&d->lock);
 }
 
 /* ============================================================

@@ -35,8 +35,9 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
 - `d3d.zig`: the guest side of the D3D8 HLE: guest memory, XDK 5455 addresses and enums, vertex formats, texture
   formats, the NV2A vertex program translator, the dirty-state rules for recorded pushbuffers.
 - `gl_hle.zig` (largest file): the game's D3D8 replayed on GL ES 3 (ANGLE on Windows, Mesa on Linux). Setters
-  mirror state; `draw`, Clear, CopyRects and Swap are recorded; the render thread draws them. Also: widescreen
-  edge rules, frame interpolation (`frameMatch`, `frameReplay`), mesh cache, shader cache and list (`warm`).
+  mirror state; `draw`, Clear, CopyRects and Swap are recorded; the render thread draws them. Also: 2D edge rules
+  (`extend2d` for widescreen, `bottom2d`), frame interpolation (`frameMatch`, `frameReplay`), mesh cache, shader
+  cache and list (`warm`).
 - `pacer.zig`: the running cost of one in-between frame, which decides how many are drawn.
 - `input.zig`, `pad.zig`: SDL3 pads, keyboard and mouse into the guest pad; Back+Start opens the pause menu.
 - `harness.zig`: test runs stepped by a script over a local socket (`RECOMP_HARNESS`), on a clock that follows the
@@ -65,6 +66,8 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
 4. Render thread (`renderThread`): draws in-between frames blended from the last two game frames (when
    `framerate` > 30), then the frame itself, then the menus and overlay (`blitWindow`, RmlUi), then presents.
    It also pumps SDL events and polls the pads (`input.poll`); the game thread reads the last pad state.
+   While the pause menu or the F1 menu's Pause holds the frame (`debug_menu.holdFrame`), it shows that frame again
+   and holds the sound chip with it (`mcpx_apu_host_pause`).
 5. Read-backs (a game lock of a GPU-only surface) make the game thread wait while the render thread draws what
    is recorded so far (`serveSync`).
 

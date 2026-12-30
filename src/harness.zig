@@ -122,6 +122,9 @@ pub fn start(the_io: std.Io) !void {
     stream = try addr.connect(io, .{ .mode = .stream });
     reader = .init(stream, io, &rbuf);
     writer = .init(stream, io, &wbuf);
+    // The game's threads take turns here, so the lock that keeps DirectSound's apart has nothing
+    // to do; and with it on the toolkit runs vblanks and timers on the PC's clock.
+    host.setEnv("RECOMP_DISPATCH_GATE", "0");
     g_xbox_virtual_ns = 1_000_000_000;
     on = true;
     no_pictures = std.c.getenv("RECOMP_HARNESS_BLIND") != null;

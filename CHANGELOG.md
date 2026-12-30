@@ -8,6 +8,26 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
 ## [Unreleased]
 
 ### Fixed
+- Stage music could go silent, or music and effects could turn into loud noise, in the middle of a stage and stay
+  that way until the next stage (issue #59, reported on a Steam Deck, and most likely the same fault as #41).
+  It was rare and random. The cause found is the game's sound code being run from two threads at once, so a sound
+  setting could land on the wrong sound; that can no longer happen. The muted music was reproduced and is gone
+  with the fix. The loud noise itself was never reproduced, so it is expected to be fixed, not proven.
+  `dispatch_gate = 0` in `settings.ini` puts the old behaviour back if a problem shows up.
+- The pause menu (F10, or Back+Start) now pauses the sound with the game. Before, the music played on for a few
+  seconds and looping sounds such as fire never stopped. The music picks up where it left off when you resume.
+- Launcher, with a controller: the logs (Install > Log, Help & logs) and pages longer than the screen could not be
+  scrolled, so on a Steam Deck most of a log was out of reach. The right stick now scrolls: the page while you are on
+  a button, the log once you move onto it with the d-pad (it gets a gold outline). The button hints show **RS Scroll**
+  whenever there is something to scroll.
+- The launcher no longer starts the game again by itself after you quit from the pause menu with a controller
+  (seen on Steam Deck). The button press that confirmed the quit could reach the launcher and press Play; a button
+  that is already down when the launcher comes back, or when it starts, now does nothing until it is let go.
+- The thin strip at the right edge of the screen is gone: menu backgrounds stopped a pixel short of it, and on a
+  16:9 screen the whole picture was one column narrow.
+- The thin line along the bottom of the screen is gone: the menus' lower band stopped a row short of the edge (an
+  orange line under the Load and stage menus), and the title screen and main menu had a bright line under their
+  black border.
 - Enemies and objects near the left and right of the screen no longer pop in and out in widescreen or with a
   higher field of view (#60): the game was still deciding what to draw for a 4:3 picture.
 - The debug menu's (F1) Memory and Cheats tabs open again.

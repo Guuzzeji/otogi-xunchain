@@ -171,6 +171,38 @@ extern "C" bool ui_focus_within(const char* id) {
     return false;
 }
 
+// ── Scrolling for a pad: the right stick ─────────────────────────────────
+// The closest element around the focus that scrolls up and down and has room
+// that way (dir < 0: up, > 0: down, 0: either): a log, then at its end the page.
+static Rml::Element* scrollable(Rml::Context* c, float dir) {
+    for (Rml::Element* e = c->GetFocusElement(); e; e = e->GetParentNode()) {
+        const auto o = e->GetComputedValues().overflow_y();
+        if (o != Rml::Style::Overflow::Auto && o != Rml::Style::Overflow::Scroll) continue;
+        const float top = e->GetScrollTop(), room = e->GetScrollHeight() - e->GetClientHeight() - top;
+        if ((dir <= 0 && top >= 1) || (dir >= 0 && room >= 1)) return e; // whole pixels: SetScrollTop rounds
+    }
+    return nullptr;
+}
+
+// Each frame, the stick's up/down (-1 to 1, down positive): scrolls that
+// element, faster the further the stick is pushed, at most 1500 dp a second.
+static void padScroll(Rml::Context* c, float stick) {
+    static double last;
+    static float carry; // the part of a pixel not scrolled yet
+    const double now = Rml::GetSystemInterface()->GetElapsedTime();
+    const float dt = Rml::Math::Min(float(now - last), 0.1f), dead = 0.25f, push = Rml::Math::Absolute(stick); // 0.1: no jump after a pause
+    last = now;
+    Rml::Element* e = push > dead ? scrollable(c, stick) : nullptr;
+    if (!e) return (void)(carry = 0);
+    carry += (stick < 0 ? -1 : 1) * (push - dead) / (1 - dead) * 1500 * c->GetDensityIndependentPixelRatio() * dt;
+    const float whole = Rml::Math::Round(carry);
+    carry -= whole;
+    if (whole != 0) e->SetScrollTop(e->GetScrollTop() + whole);
+}
+
+// The right stick would scroll something now (the launcher's hint bar).
+extern "C" bool ui_can_scroll() { return scrollable(Rml::GetContext(0), 0) != nullptr; }
+
 // A form control's value, unless the player is typing in it.
 extern "C" void ui_value(const char* id, const char* value) {
     Rml::Element* el = byId(id);

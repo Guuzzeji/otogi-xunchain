@@ -217,7 +217,12 @@ pub fn main(init: std.process.Init) !void {
     //  RECOMP_HEAP_RECLAIM: freed memory is reused. Off, each stage load leaks
     //    its textures and the second one runs the 64 MB contiguous arena dry
     //    (menus then draw white: their textures fail to load).
-    inline for (.{ "RECOMP_KEYBOARD", "RECOMP_ASYNC_IO", "RECOMP_VBLANK", "RECOMP_AC97_READY", "RECOMP_HEAP_RECLAIM" }) |v| {
+    //  RECOMP_DISPATCH_GATE: a raise to DISPATCH_LEVEL is a real lock, as on the
+    //    console's one CPU. DirectSound's only lock against its own DPC is that
+    //    raise; without it the DPC's voice-register writes mix with the game
+    //    thread's and land on the wrong voice (music muted or noise, issue #59).
+    //    It also moves vblanks to the toolkit's 60 Hz schedule.
+    inline for (.{ "RECOMP_KEYBOARD", "RECOMP_ASYNC_IO", "RECOMP_VBLANK", "RECOMP_AC97_READY", "RECOMP_HEAP_RECLAIM", "RECOMP_DISPATCH_GATE" }) |v| {
         if (std.c.getenv(v) == null) host.setEnv(v, "1");
     }
     // Linux: hold the whole 4 GB guest window, so nothing the OS maps lands
