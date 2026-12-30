@@ -46,7 +46,7 @@ before that. `levels.py` and pytest alone need `OTOGI_EXE=logs/e2e/build/bin/oto
   a tick while the rest glides are not interpolated.
 - **Hashes.** `state` gives a hash of all the game's variables. Two runs with equal hashes at a tick are the same
   game there, so a difference on screen is in the drawing. Compare builds or settings that way: the same steps with
-  `fps` changed, or with `build="logs/e2e/build-before"` (`zig build -p` that folder from the old commit).
+  `texture_filter` changed, or with `build="logs/e2e/build-before"` (`zig build -p` that folder from the old commit).
   Not `widescreen` or `fov`: enemies are only made out of view, so another view gives another game.
   A different hash after a change to the game's code or memory is not a bug by itself.
 - **"The game is gone ... stuck".** A wait inside one tick never ended. The note says how such waits are handled;

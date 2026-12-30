@@ -132,7 +132,7 @@ start and above every enemy, in every level:
 2026-12-30, Windows, 16:9, one pass over 29 levels in under two minutes:
 - With the fix for #60: from the player's start nothing is left out in any level. Above enemies, Mountain Gates (1 of 288 views) and Untamed
   Winds (3 of 96) leave out a few points at the edge. 4:3 does the same there (6 and 2 views), so it is the game's own: a few models
-  reach out of the sphere it tests. The pass over all levels was made with the camera 1,500 above enemies, the numbers here for these two at 3,000.
+  reach out of the sphere it tests.
 - With the fix taken out, `fov` 1: 40 views in Forbidden Mansion, Sea of Fire and Red Sea.
 - It cannot see what is missing for another reason, such as distance, or a mesh that is never drawn.
 
@@ -176,6 +176,9 @@ render thread draws, so they never write in the middle of a game step.
 the same time, up to 6 games each; all 29 levels again on Windows. The known bug was the title ripple in 16:9
 (`../renderer/widescreen.md`), the same on both; fixed since. Before this, WSL's pictures were all black and nobody had looked
 (`../linux/renderer-and-wslg.md`): earlier Linux results hold for the game's values only.
+
+2026-12-30, with `test_world.py` and the ripple fixed: Windows 46 passed (82 s), WSL 45 and 1 skipped (152 s), no known bugs; all 29
+levels again on Windows. The title's approved pictures were made anew, as the ripple after Start changed.
 
 ### The agent, on a known bug
 2026-12-30, Windows: `game-tester` got a player's words ("things at the edges vanish in widescreen") and a build without
