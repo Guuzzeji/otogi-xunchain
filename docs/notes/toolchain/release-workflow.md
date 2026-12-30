@@ -1,7 +1,7 @@
 # Release workflow: manual run, auto bump from PR boxes, publish
 
 Area: toolchain · Status: fixed · Issues: none
-Stages: none · Updated: 2026-12-21
+Stages: none · Updated: 2026-12-29
 
 ## Summary
 `release.yml` runs only by hand. With bump "auto" it takes the biggest Release box ticked in PRs merged since the last tag, dates the changelog, tags, builds setup and publishes the GitHub release.
@@ -39,6 +39,10 @@ fi
   overrides auto; "none" releases the current version as it is. Runs are serialized (`concurrency: release`); if a
   merge lands during a build the push fails, and re-running the job bumps again.
   It used to run on every merged PR, which released #19 to #25 as six versions in one night.
+- Asset names: `otogi-xunchain-vX.Y.Z.exe` and `otogi-xunchain-vX.Y.Z-linux-x86_64.tar.gz` are what people download
+  (since 2026-12-29). `otogi-xunchain.exe` and `otogi-xunchain-linux-x86_64` must stay beside them, labelled as
+  self-update files: launchers match those names exactly (`asset_name`, `setup/main.zig`). The program inside the
+  tarball keeps its bare name, and the install folder's copy is always the bare name (`installSelf`).
 
 ## Tested
 - The bump and changelog shell and the box parser were dry-run locally on scratch copies.

@@ -19,4 +19,4 @@ Notes on otogi-xunchain.exe (the launcher, formerly setup): build pipeline, disc
 - [saves-page.md](saves-page.md): UDATA save folders and SaveMeta.xbx.
 - [self-update-and-versions.md](self-update-and-versions.md): self-update, --rebuild and the version list.
 - [help-and-logs.md](help-and-logs.md): log viewer, bug reports, discussions.
-- [testing-by-script.md](testing-by-script.md): capturing and clicking the launcher by script.
+- [testing-by-script.md](testing-by-script.md): capturing and clicking the launcher by script, and pressing pad buttons by script.

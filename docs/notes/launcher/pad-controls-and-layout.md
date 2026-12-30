@@ -38,6 +38,8 @@ typing); B goes from a page back to its row, and from the list asks to quit (`#c
 LB/RB inside Settings step its tabs (`logic.cycle`, `logic.tabOf`, as the pause menu), else the pages. Commands are
 handled before `draw()` shows the page, so focus moves wait for the end of `draw()` (`Ui.focus`). The hint bar
 shows while `win_pad()` (Windows: XInput pad 0; Linux: an SDL gamepad); the first pad seen focuses the page.
+At the start and after another window was active, `pad()` ignores the pad until every button is up
+(`../ui/quit-to-launcher.md`, 2026-12-29): the A that quit the game must not press Play.
 Quit during a build calls `stopBuild` first: on Linux the tools would outlive the launcher.
 
 ## Right stick scrolls logs and pages (2026-12-29)

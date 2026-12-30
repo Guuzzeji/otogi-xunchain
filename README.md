@@ -46,7 +46,7 @@ You need:
 
 Then:
 
-1. Download `otogi-xunchain.exe` from [Releases](https://github.com/Guuzzeji/otogi-xunchain/releases/latest). Put it in the same folder as your `.iso` and it finds the disc on its own.
+1. Download the launcher (the `.exe`) from [Releases](https://github.com/Guuzzeji/otogi-xunchain/releases/latest). Put it in the same folder as your `.iso` and it finds the disc on its own.
 2. Run it and open **Install**. Check that your disc image has a tick (**Change...** picks another) and where the game will go, then press **Build the game**. It takes about 10 minutes.
 3. When Install says **Otogi is installed**, go to **Play** and press **PLAY**. The launcher copies itself into the install folder: start it from there from now on.
 
@@ -81,7 +81,7 @@ You need, besides the disc, space and RAM above:
 
 Then:
 
-1. Download `otogi-xunchain-linux-x86_64.tar.gz` from [Releases](https://github.com/Guuzzeji/otogi-xunchain/releases/latest) (on the Steam Deck, in Desktop Mode).
+1. Download the launcher (the `.tar.gz` for Linux) from [Releases](https://github.com/Guuzzeji/otogi-xunchain/releases/latest) (on the Steam Deck, in Desktop Mode).
 2. Right-click it, **Extract** > **Extract here**, then double-click `otogi-xunchain-linux-x86_64` and choose **Launch** if asked. With your `.iso` in the same folder, it finds the disc on its own.
 3. As on Windows: **Install**, **Build the game**, then **PLAY**. The game is `otogi` in the install folder.
 

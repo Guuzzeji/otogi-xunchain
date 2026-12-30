@@ -22,7 +22,7 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
 - `seeds/manual.h`: which guest functions the host replaces or wraps; the lifter reads it (`--exclude-manual`).
 - `settings.ini`: the template the launcher installs, one comment block per setting.
 - `src/`: the game's host. `setup/`: the launcher. `docs/`: these notes and the screenshots.
-- `.github/`: CI (`ci.yml`), the PR check (`pr.yml`), the release (`release.yml`), `check-baseline.sh`.
+- `.github/`: CI and the nightly pre-release (`ci.yml`), the PR check (`pr.yml`), the release (`release.yml`), `check-baseline.sh`.
 - `.claude/skills/`: `notes`, `readme`, `ux-review`, `vm-testing`.
 
 ## The game (`src/`)
@@ -33,8 +33,9 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
 - `d3d.zig`: the guest side of the D3D8 HLE: guest memory, XDK 5455 addresses and enums, vertex formats, texture
   formats, the NV2A vertex program translator, the dirty-state rules for recorded pushbuffers.
 - `gl_hle.zig` (largest file): the game's D3D8 replayed on GL ES 3 (ANGLE on Windows, Mesa on Linux). Setters
-  mirror state; `draw`, Clear, CopyRects and Swap are recorded; the render thread draws them. Also: widescreen
-  edge rules, frame interpolation (`frameMatch`, `frameReplay`), mesh cache, shader cache and list (`warm`).
+  mirror state; `draw`, Clear, CopyRects and Swap are recorded; the render thread draws them. Also: 2D edge rules
+  (`extend2d` for widescreen, `bottom2d`), frame interpolation (`frameMatch`, `frameReplay`), mesh cache, shader
+  cache and list (`warm`).
 - `pacer.zig`: the running cost of one in-between frame, which decides how many are drawn.
 - `input.zig`, `pad.zig`: SDL3 pads, keyboard and mouse into the guest pad; Back+Start opens the pause menu.
 - `host.zig`: the few OS calls std lacks (lock, clock, sleep, env), Win32 or libc.
