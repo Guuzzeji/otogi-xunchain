@@ -21,6 +21,11 @@ MCPXAPUState *mcpx_apu_init_standalone(uint8_t *ram_ptr);
 /* Shut down and free the APU state. */
 void mcpx_apu_shutdown(MCPXAPUState *d);
 
+/* The host holds the game (paused != 0) or lets it go on (0): while held the
+ * APU mixes nothing, advances no voice and raises no interrupt. Does nothing
+ * before init. Returns at once; safe from any host thread. */
+void mcpx_apu_host_pause(int paused);
+
 /* MMIO read from APU register space (addr is offset from 0xFE800000). */
 uint64_t mcpx_apu_mmio_read(MCPXAPUState *d, uint64_t addr, unsigned int size);
 
