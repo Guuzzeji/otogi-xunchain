@@ -290,6 +290,7 @@ extern "C" bool win_pad() {
 // ── Controller: d-pad/stick move focus, A clicks, B is "back", LB/RB switch pages
 static void pad() {
     static WORD held;
+    static bool wait = true; // at the start and after another window was active: until every button is up
     static ULONGLONG next_repeat;
     XINPUT_STATE s;
     if (XInputGetState(0, &s) != ERROR_SUCCESS) return;
@@ -300,7 +301,10 @@ static void pad() {
     if (s.Gamepad.sThumbLX < -dead) b |= XINPUT_GAMEPAD_DPAD_LEFT;
     if (s.Gamepad.sThumbLX > dead) b |= XINPUT_GAMEPAD_DPAD_RIGHT;
     // Only while the launcher is the active window: not while playing the game.
-    if (GetForegroundWindow() != hwnd) return (void)(held = b);
+    if (GetForegroundWindow() != hwnd) return (void)(wait = true);
+    // A button still down from before (the A that quit the game) is not a press here.
+    if (wait && b) return;
+    wait = false;
     // A pad row in Settings catches the next button (Zig: logic.pad_slots' order). Sent
     // before the clicks below, which Zig ignores for a button it just took.
     {
@@ -349,7 +353,7 @@ extern "C" bool ui_frame() {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
-    if (GetForegroundWindow() == hwnd) pad();
+    pad(); // every frame: it has to see the window lose the foreground
     if (resized && win_w > 0 && win_h > 0) {
         resized = false;
         rtv->Release();
