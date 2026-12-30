@@ -2940,6 +2940,8 @@ static DWORD WINAPI kernel_vblank_ack_thread(LPVOID unused)
 }
 
 static volatile LONG g_vbl_ack_owned;
+/* Set once a test harness runs the timer thread's work (xbox_HarnessTimers). */
+static volatile LONG g_timers_follow;
 
 /* The nv2a-ack thread's backstop. While the vblank-ack thread runs it owns
  * the two vblank bits, and nv2a-ack leaves them, unless no ack has come for
@@ -2948,6 +2950,8 @@ static volatile LONG g_vbl_ack_owned;
  * did before the watch, so a DPC spinning on PMC_INTR_0 is let go. */
 int xbox_VblankAckHeld(void)
 {
+    if (g_timers_follow)        /* a harness's vblanks are always acked */
+        return 1;
     if (!g_vbl_ack_owned)
         return 0;
     if (g_vbl_tick_busy)
@@ -3260,8 +3264,6 @@ static int kernel_vblank_tick_ns(uint64_t now_ns, uint64_t *next_due_ns)
     return 1;
 }
 
-/* Set once a test harness runs the timer thread's work (xbox_HarnessTimers). */
-static volatile LONG g_timers_follow;
 static long long kernel_timer_clock_ms(void);
 
 /* RECOMP_VBLANK without the 60 Hz schedule: v0.14.0's tick, unchanged. On
@@ -3292,12 +3294,18 @@ static void kernel_vblank_tick(void)
     if (!xbox_GetConnectedInterrupt(NV2A_VECTOR))
         return;
 
+    /* A harness's are acked as the 60 Hz schedule's are: an nv2a-ack pass that
+     * came before the DPC took the vblank away, in one run of ten or so. */
+    if (g_timers_follow)
+        InterlockedExchange(&g_vbl_tick_busy, 1);
     BRIDGE_MEM32(XBOX_NV2A_REG_BASE + NV2A_PCRTC_INTR_0) |= NV2A_PCRTC_INTR_VBLANK;
     BRIDGE_MEM32(XBOX_NV2A_REG_BASE + NV2A_PMC_INTR_0)   |= NV2A_PMC_INTR_PCRTC;
 
     {
         static unsigned n;
         int claimed = kernel_call_isr(NV2A_VECTOR);
+        if (g_timers_follow)
+            kernel_vblank_arm(1);
         if (n++ < 3)
             fprintf(stderr, "  [NV2A] vblank -> ISR %s\n",
                     claimed < 0 ? "not callable" :

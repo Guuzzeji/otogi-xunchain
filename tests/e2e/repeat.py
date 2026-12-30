@@ -19,18 +19,35 @@ def inputs(ticks, seed=7):
         left -= n
 
 
-def play(i, a):
+def play(g, ticks, after=lambda ticks: None, seed=7):
+    """From where the game is: the player's and camera's hash after each tick, and
+    (tick, a hash of each 4 KB page of STATE) every 60 or so and at the end. after(ticks so far) runs between inputs."""
+    g.hash(PLAYER, EYE)
+    out, pages = [], []
+    for held, n in inputs(ticks, seed):
+        out += g.step(n, held)
+        after(len(out))
+        if len(out) == ticks or len(out) >= 60 * (len(pages) + 1):
+            p = g.pages()
+            pages.append((len(out), {k * 4096: p[k] for at, size in STATE for k in range(at // 4096, (at + size) // 4096)}))
+    return out, pages
+
+
+def difference(one, two):
+    """Where two results of play() part, or None."""
+    for t, (x, y) in enumerate(zip(one[0], two[0])):
+        if x != y:
+            return f"DIFFERS from tick {t}"
+    for (t, x), (_, y) in zip(one[1], two[1]):
+        if x != y:
+            return f"DIFFERS by tick {t} at {', '.join(f'{k:X}' for k in y if x[k] != y[k])[:80]}"
+
+
+def run(i, a):
     with Game(f"repeat{i}") as g:
         enter_level(g, a.level)
-        g.hash(PLAYER, EYE)
-        out, pages = [], []  # pages: (tick, a hash of each 4 KB page of STATE)
-        for held, n in inputs(a.ticks):
-            out += g.step(n, held)
-            if len(out) == a.ticks or len(out) >= 60 * (len(pages) + 1):
-                p = g.pages()
-                pages.append((len(out), {k * 4096: p[k] for at, size in STATE for k in range(at // 4096, (at + size) // 4096)}))
-        eye = [round(g.f32(EYE[0] + 4 * k), 3) for k in range(3)]
-        return out, pages, g.f32(HP), eye
+        got = play(g, a.ticks)
+        return got, g.f32(HP), [round(g.f32(EYE[0] + 4 * k), 3) for k in range(3)]
 
 
 def main():
@@ -42,19 +59,17 @@ def main():
     a = p.parse_args()
     t0, bad, first = time.monotonic(), 0, None
     with ThreadPoolExecutor(a.jobs) as ex:
-        for i, f in enumerate([ex.submit(play, i, a) for i in range(a.runs)]):
+        for i, f in enumerate([ex.submit(run, i, a) for i in range(a.runs)]):
             try:
-                hashes, pages, hp, eye = f.result()
+                got, hp, eye = f.result()
             except GameDied as e:
                 print(f"run {i}: DIED: {e}")
                 bad += 1
                 continue
-            first = first or (hashes, pages)
-            diff = next((f"DIFFERS from tick {t}" for t, (x, y) in enumerate(zip(first[0], hashes)) if x != y), None)
-            diff = diff or next((f"DIFFERS by tick {t} at {', '.join(f'{k:X}' for k in y if x[k] != y[k])[:80]}"
-                                 for (t, x), (_, y) in zip(first[1], pages) if x != y), None)
+            first = first or got
+            diff = difference(first, got)
             bad += diff is not None
-            print(f"run {i}: {diff or 'same'}  last {hashes[-1]:016x}  hp {hp:.0f}  eye {eye}", flush=True)
+            print(f"run {i}: {diff or 'same'}  last {got[0][-1]:016x}  hp {hp:.0f}  eye {eye}", flush=True)
     print(f"{a.level}: {a.runs - bad} of {a.runs} match over {a.ticks} ticks, {time.monotonic() - t0:.0f} s")
     return bad != 0
 
