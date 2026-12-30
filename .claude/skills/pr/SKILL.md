@@ -62,19 +62,30 @@ Release boxes.
 - **Release**: exactly one box. minor: a new feature or setting. patch: fixes and speedups. major: breaks saves or
   settings. none: docs, CI, refactors, tools. Never touch `.version`.
 
+- **Assignee**: always the person who creates the PR, and first: `--assignee @me`. Add others only if the user names
+  them, after that, with `gh pr edit <n> --add-assignee`.
+- **Labels**: at least one, only from `gh label list`; do not make new ones without asking.
+  - Kind, one: `bug` (a fix), `enhancement` (a feature, setting or tool), `documentation` (only docs or notes).
+    A speedup may have just `performance`.
+  - Area, each that fits: `graphics`, `audio`, `input`, `performance`, `setup` (launcher, disc, building), `accessibility`.
+  - Not on PRs: the labels for issues (`confirmed`, `needs info`, `fixed in next release`, `duplicate`, `wontfix`,
+    `good first issue`, `help wanted`).
+
 ## 4. Open it
 
 From the folder with the demo files, as the body names them `./after.mp4`:
 
 ```sh
 git push -u origin HEAD
-gh pr create -R Guuzzeji/otogi-xunchain --head <branch> --base main --title "..." --body-file body.md --attach ./before.mp4 --attach ./after.mp4
+gh pr create -R Guuzzeji/otogi-xunchain --head <branch> --base main --title "..." --body-file body.md --assignee @me --label bug --label graphics --attach ./before.mp4 --attach ./after.mp4
 ```
 
 - In the body a picture is `![what it shows](./after.png)` and a video `![](./after.mp4)`; `gh` swaps in the uploaded
   address. One not named in the body goes at its end. At most 10 MB each.
 - If an upload fails the PR is still made: add the file with `gh pr edit <n> --attach`, do not create another.
-- Read it back: `gh pr view <n> --json body,url`. Each file must have become a `github.com/user-attachments` address.
+- Read it back: `gh pr view <n> --json body,url,labels,assignees,author`. Each file must have become a
+  `github.com/user-attachments` address, the author must be the first assignee, and the labels must be there. The same when
+  updating an older PR: add what is missing with `gh pr edit <n> --add-assignee <author> --add-label ...`.
 - `gh pr checks <n> --watch` in the background. Fix what fails.
 - Not ready (little play time, an open question)? `--draft`, and say why in the Summary.
 
