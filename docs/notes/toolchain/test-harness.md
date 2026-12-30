@@ -56,7 +56,7 @@ Levels go by the names the game's stage menu shows; `LEVELS` in `otogi.py` maps 
 their ids (`map/mNNN`). They come from `menu/message/us/name/stage.msg`: records of id, name and text offsets.
 
 ## MCP server
-An agent plays one game at a time through `start`, `step`, `run_until`, `state`, `screenshot`, `record`, `metrics`,
+An agent plays one game at a time through `start`, `step`, `run_until`, `state`, `screenshot`, `record`, `clip`, `metrics`,
 `speed`, `read_memory`, `write_memory`, `place`, `enemies`, `set_enemy`, `freeze`, `camera`, `left_out`, `replay`,
 `save_scenario`, `stop` and those for menus. It is a thin layer over `Session`, which
 keeps every step: `replay(tick)` starts over and plays them again, `save_scenario` writes them as a pytest file.
@@ -65,6 +65,9 @@ keeps every step: `replay(tick)` starts over and plays them again, `save_scenari
 - Each server plays in `logs/e2e/mcp-<its process id>`: `otogi.log`, pictures, `audio.wav`. `tests/e2e/clean.py --delete` removes runs over a
   day old, unlinking their `game` first; `Partition*.img` in them are sparse, 5 GB in name only.
 - The game's output goes to its log only: on the server's stdout it would break the protocol.
+- `clip` plays inputs into an MP4 for a pull request (`Session.clip`, H.264 through `ffmpeg` on PATH, no sound): a second
+  of pictures at a time, at the tick rate (`per_tick=2`: twice it, with our blended pictures), 30 s at most, bit rate capped
+  to stay under GitHub's 10 MB. It returns stills taken from the finished video. Without `ffmpeg` it says so.
 - `build` picks another build, to compare a fix with the version before it.
 
 ## Details: what makes runs repeat
