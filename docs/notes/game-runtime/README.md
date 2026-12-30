@@ -14,6 +14,7 @@ Bugs seen while playing and how they were fixed: stage fixes, rendering leaks, d
 - [bumpenvmap-texture-mode-6.md](bumpenvmap-texture-mode-6.md): how BUMPENVMAP (texture mode 6) is drawn.
 - [pushbuffer-replay-gaps.md](pushbuffer-replay-gaps.md): what the pushbuffer replay still does not handle.
 - [playtest-stage-1-2026-11-01.md](playtest-stage-1-2026-11-01.md): stage 1 playtest on 2026-11-01.
+- [playtest-steam-deck-2026-12-22.md](playtest-steam-deck-2026-12-22.md): Steam Deck playtest (#59 audio noise, #60 culling at 4:3, edge column, quit relaunch, pad scroll, pause audio): causes found, open.
 - [nv2a-ack-thread-cpu.md](nv2a-ack-thread-cpu.md): the nv2a ack thread held a CPU core on `Sleep(0)`; now sleeps 1 ms.
 - [draw-cost.md](draw-cost.md): draw cost (issue #2): the report, the bench, and the overall result.
 - [draw-cost-pfb-flush-wait.md](draw-cost-pfb-flush-wait.md): the pushbuffer kick waited on the PFB flush bit; the hook writes PUT and returns.
