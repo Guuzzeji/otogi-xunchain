@@ -21,6 +21,8 @@ Stages: none · Updated: 2026-12-29
     the baseline check. It deletes and recreates one pre-release, tag `nightly`
     (https://github.com/Guuzzeji/otogi-xunchain/releases/tag/nightly), with the Unreleased changelog as notes. A run
     whose commit is no longer main's head skips publishing. If the publish fails halfway, re-run the job.
+    - Downloads are `otogi-xunchain-v<last release>-nightly-<commit>.exe` and `...-linux-x86_64.tar.gz`, plus the bare
+      names (see `release-workflow.md`).
     - Normal releases are unaffected: `releases/latest` and the launcher (`r.prerelease` in `setup/main.zig`) skip
       pre-releases, and `release.yml` looks only at `v*` tags. One rolling tag because the launcher reads only the
       first page of the releases list.
