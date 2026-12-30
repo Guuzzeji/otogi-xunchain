@@ -12,6 +12,10 @@ running the Release workflow by hand moves "Unreleased" into a new version secti
   the game with Vulkan, through Mesa's Zink driver, in place of OpenGL ES. It applies at the next start. If the
   system has no Vulkan driver the game uses OpenGL ES and says so in `otogi.log`. It has run in WSL2 on a software
   Vulkan driver only: not yet on a real GPU or a Steam Deck, so it is not known to be faster (discussion #62).
+- **Experimental:** run the game itself at 60 or 72 steps a second instead of 30 (Discussion #44), with "Game steps a
+  second" in Settings. Buttons answer sooner and moves are truly smoother, not blended. The game was made for 30, so
+  enemies, effects and physics were corrected one by one to keep their speed; some may still be off. It is 30 unless you
+  change it, and takes effect after a restart. If something looks too fast or slow, set it back to 30 and tell us the level.
 - `frame_log = 1` in `settings.ini` writes what every frame costs, and where you were, to `logs\frames.csv`. Send it with a
   report about slow spots.
 

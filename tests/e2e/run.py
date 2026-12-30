@@ -3,7 +3,7 @@
     python tests/e2e/run.py [--only windows|linux] [pytest arguments]
 
 Needs zig on PATH (in WSL: on PATH or unpacked in ~/zig) and pytest in this Python; WSL borrows it.
-WSL builds a copy of this checkout in ~/otogi-e2e. The disc's files stay on this PC.
+WSL builds a copy in ~/otogi-e2e-<name of this checkout's folder>, so two checkouts do not mix. The disc's files stay on this PC.
 """
 import os, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
@@ -14,9 +14,9 @@ OUT = ROOT / "logs" / "e2e"
 
 WSL = r"""
 set -e
-cd "$SRC"; mkdir -p ~/otogi-e2e
-tar cf - -T logs/e2e/files.txt src/recomp/gen | tar xf - -C ~/otogi-e2e
-cd ~/otogi-e2e
+cd "$SRC"; mkdir -p "$COPY"
+tar cf - -T logs/e2e/files.txt src/recomp/gen | tar xf - -C "$COPY"
+cd "$COPY"
 [ -e game ] || ln -s "$SRC/game" game
 [ -d .git ] || { git init -q . && git -c user.name=e2e -c user.email=e2e@localhost commit -q --allow-empty -m e2e; }
 export PATH="$PATH:$(dirname "$(ls ~/zig/zig ~/zig/*/zig 2>/dev/null | head -1)")" GALLIUM_DRIVER=d3d12 OTOGI_EXE="$PWD/logs/e2e/build/bin/otogi" PYTHONPATH="$SITE" PYTHONDONTWRITEBYTECODE=1
@@ -73,7 +73,7 @@ def wsl(args):
     gpu = os.environ.get("MESA_D3D12_DEFAULT_ADAPTER_NAME") or subprocess.run(
         ["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_VideoController | Sort-Object AdapterRAM | Select-Object -Last 1).Name"],
         capture_output=True, text=True).stdout.strip()
-    script.write_text(f"SRC='{path(ROOT)}' SITE='{path(site)}'\nexport MESA_D3D12_DEFAULT_ADAPTER_NAME='{gpu}' OTOGI_APPROVE='{os.environ.get("OTOGI_APPROVE", "")}'\n{WSL}", newline="\n")
+    script.write_text(f"SRC='{path(ROOT)}' COPY=~/'otogi-e2e-{ROOT.name}' SITE='{path(site)}'\nexport MESA_D3D12_DEFAULT_ADAPTER_NAME='{gpu}' OTOGI_APPROVE='{os.environ.get("OTOGI_APPROVE", "")}'\n{WSL}", newline="\n")
     return subprocess.run(["wsl.exe", "-e", "bash", path(script), *args], capture_output=True, text=True, errors="replace")
 
 

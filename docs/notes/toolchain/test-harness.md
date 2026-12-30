@@ -106,6 +106,12 @@ What still differs: 5 words in pages `0x13EB000`, `0x13EC000` and `0x1485000`, s
 differences from them are used. `0x13EC300`, `0x13EC308` and `0x13EC9E8` hold one value, not traced. `STATE` in
 `otogi.py` leaves those three pages out.
 
+## Other tick rates
+`Game(env={"RECOMP_LOGIC_FPS": "60"})` plays at that rate, but only in levels: a tick is 1/30 s in menus, loading and
+story. For time, read the guest's clock (`u32` at `0x14D0020`, ms), not `ticks`. `at30(n)` is as long as `n` ticks at 30.
+`rate(hz)` switches in a level, to compare from one same moment. `tests/e2e/rates.py` compares moves and fights;
+[../core-game/logic-60fps-patch.md](../core-game/logic-60fps-patch.md) says what may be read from it.
+
 ## Menus
 - **The game's own** are known by what is in memory (`../ui/game-menu-addresses.md`). `menus.press(g, "a",
   screen="Save")` presses and waits; `pick(g, "Options")` goes by name; `g.by_keyboard = True` plays with keys.
@@ -217,6 +223,11 @@ levels again on Windows. The title's approved pictures were made anew, as the ri
 speed tests: Windows 60 passed (115 s), WSL 59 and 1 skipped (196 s), at the same time. The approved pages between stages were made
 anew on both: main's bottom row fix stretches the lower band by a pixel (only rows below 352 differ).
 All 29 levels again on Windows, and the sweep as before: 27 clean, the same 1 and 3 views in Mountain Gates and Untamed Winds.
+
+2026-12-30, #71 to #75 merged together: Windows 60 passed (135 s), WSL 59 and 1 skipped (234 s), at the same time; the 44 approved
+pictures of WSL are the same to the byte as before. Windows: 29 levels twice at 30 and at 60, the sweep as before, `perf.py bench`
+not slower. WSL with `RECOMP_GFX=vulkan`: Forbidden Mansion on Zink (software Vulkan) looks as on OpenGL ES (0.3 of 255 apart), and the
+fallback works. A new checkout's folder in WSL has no approved pictures: its first run approves what it sees.
 
 ### The agent, on a known bug
 2026-12-30, Windows: `game-tester` got a player's words ("things at the edges vanish in widescreen") and a build without

@@ -15,6 +15,7 @@
 //!   'N' seed the game thread's rand() with a
 //!   'F' a tick lasts a microseconds: 33333 is the game's speed, more is slow motion,
 //!       0 (the start) as fast as it runs. Only the wait changes, never the game
+//!   'T' a ticks a second from now on (settings.ini logic_fps)
 //!   'C' write a pictures of every tick from now on (0: none), logs/shot_<tick>_<i>of<a>.bmp:
 //!       the last is the tick's own, the ones before it blended from the tick before.
 //!       Answers once all the ticks so far are drawn and written
@@ -31,15 +32,15 @@
 //!   'D' the next in-between picture takes a milliseconds longer to draw, as when a shader compiles
 //!   'M' -> the last drawn frame's cost: f32 game ms, f32 render ms, u32 draws, u32 uploads,
 //!       u32 frames shown so far, the in-between ones too
-//! 'W', 'H', 'N', 'F', 'C', 'V', 'D', 'K', 'Y', 'L' and 'G' answer one zero byte. The connection closing ends the game.
+//! 'W', 'H', 'N', 'F', 'T', 'C', 'V', 'D', 'K', 'Y', 'L' and 'G' answer one zero byte. The connection closing ends the game.
 const std = @import("std");
 const d3d = @import("d3d.zig");
 const host = @import("host.zig");
 const gl_hle = @import("gl_hle.zig");
+const logic_rate = @import("logic_rate.zig");
 const sdl = @import("sdl");
 
 const ram = 0x4000000;
-const tick_ns = 1_000_000_000 / 30;
 const Range = struct { at: u32, len: u32 };
 
 pub var on = false;
@@ -145,8 +146,10 @@ pub fn start(the_io: std.Io) !void {
 pub fn tick() void {
     if (!on) return;
     if (stepped) {
+        const tick_ns: u64 = @intFromFloat(1e9 / logic_rate.hz);
         chip(tick_ns / 2); // two halves: a vblank in each
-        advance(tick_ns - tick_ns / 2);
+        chip(tick_ns - tick_ns / 2);
+        if (logic_rate.beat) soundPass(); // it sleeps 33 ms between passes
     }
     if (left != 0) {
         var h: std.hash.XxHash3 = .init(0);
@@ -262,6 +265,10 @@ fn serve() !void {
         'V' => cull_fov = @as(f32, @floatFromInt(a)) / 1000,
         'D' => @atomicStore(u32, &slow_pass, a, .monotonic),
         'F' => period_ms = @as(f64, @floatFromInt(a)) / 1000,
+        'T' => {
+            logic_rate.set(@floatFromInt(a));
+            logic_rate.tick(0);
+        },
         'C' => {
             gl_hle.finishDrawing();
             shots = @min(a, 8);

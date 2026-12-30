@@ -20,13 +20,15 @@ def settings_env(settings):
     return {"RECOMP_" + k.upper(): str(v) for k, v in settings.items()}
 
 
-def parse_inputs(text):
-    """'30 lup+a, 4 b, 60' -> [(30, 'lup+a'), (4, 'b'), (60, '')]"""
+def parse_inputs(text, hz=30):
+    """'30 lup+a, 4 b, 60' -> [(30, 'lup+a'), (4, 'b'), (60, '')]. '1.5s lup': seconds, at `hz` ticks each."""
     out = []
     for part in text.split(","):
         n, _, held = part.strip().partition(" ")
+        if re.fullmatch(r"\d*\.?\d+s", n):
+            n = str(round(float(n[:-1]) * hz))
         if not n.isdigit() or not int(n):
-            raise ValueError(f"'{part.strip()}': want '<ticks> <buttons>', like '30 lup+a' or '60'")
+            raise ValueError(f"'{part.strip()}': want '<ticks> <buttons>', like '30 lup+a' or '60', or seconds: '1.5s lup'")
         out.append((int(n), check_held(held)))
     if sum(n for n, _ in out) > MAX_TICKS:
         raise ValueError(f"over {MAX_TICKS} ticks at once")

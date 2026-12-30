@@ -86,6 +86,7 @@ const base_known = [_]Known{
     .{ .key = "scale", .label = "Internal resolution", .kind = .chips, .summary = true, .opts = &.{ .{ .v = "1", .label = "1x (640x480)" }, .{ .v = "2", .label = "2x" }, .{ .v = "3", .label = "3x" }, .{ .v = "4", .label = "4x" } }, .tab = .display },
     .{ .key = "widescreen", .label = "Widescreen (16:9)", .kind = .toggle, .tab = .display },
     .{ .key = "framerate", .label = "Frame rate", .kind = .chips, .summary = true, .live = true, .opts = &.{ .{ .v = "0", .label = "Monitor's" }, .{ .v = "30", .label = "30 (original)" }, .{ .v = "60", .label = "60" }, .{ .v = "120", .label = "120" }, .{ .v = "144", .label = "144" } }, .tab = .display },
+    .{ .key = "logic_fps", .label = "Game steps a second (experimental)", .kind = .chips, .opts = &.{ .{ .v = "30", .label = "30 (original)" }, .{ .v = "60", .label = "60" }, .{ .v = "72", .label = "72" } }, .tab = .display },
     .{ .key = "vsync", .label = "V-sync", .kind = .toggle, .live = true, .tab = .display },
     // Windows: ANGLE's backends. Linux: the system's GL ES, or Vulkan through Mesa's Zink (gl_hle.glInit).
     .{ .key = "gfx", .label = "Graphics backend", .kind = .chips, .opts = if (windows) &.{ .{ .v = "d3d11", .label = "Direct3D 11" }, .{ .v = "vulkan", .label = "Vulkan" }, .{ .v = "gl", .label = "OpenGL" } } else &.{ .{ .v = "gl", .label = "OpenGL ES" }, .{ .v = "vulkan", .label = "Vulkan (Zink)" } }, .tab = .graphics },

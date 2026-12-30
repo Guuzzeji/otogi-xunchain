@@ -16,7 +16,7 @@ from session import BUILD, MAX_TICKS, Session, check_held, parse_inputs, save
 NAME = f"mcp-{os.getpid()}"  # its folder in logs/e2e: agents at the same time do not meet
 OUT = ROOT / "logs" / "e2e" / NAME
 
-server = MCPServer("otogi", instructions="""Plays Otogi: Myth of Demons, one tick (1/30 s) at a time. Call start first; the game stands still between calls. \
+server = MCPServer("otogi", instructions="""Plays Otogi: Myth of Demons, one tick at a time (1/30 s; with the setting logic_fps 60 or 72, 1/60 or 1/72 s). Call start first; the game stands still between calls. \
 The same start and the same steps always give the same game, so any moment can be replayed. \
 Buttons: a jumps, b light attack, y great attack, rt dashes, start pauses; sticks lup ldown lleft lright (move), rup rdown rleft rright (camera). Join with +.""")
 lock = threading.RLock()  # key and click call own_menus
@@ -87,9 +87,9 @@ def stop() -> str:
 
 
 @tool
-def step(inputs: Annotated[str, Field(description="'<ticks> <buttons held>' in order, e.g. '30 lup+a, 4 b, 60'. 30 ticks are a second; hold a button at least 2")]) -> dict:
+def step(inputs: Annotated[str, Field(description="'<ticks> <buttons held>' in order, e.g. '30 lup+a, 4 b, 60'. 30 ticks are a second (or as many as logic_fps says); '1.5s lup' is in seconds at any rate; hold a button at least 2")]) -> dict:
     """Play. Returns the state after it."""
-    for n, held in parse_inputs(inputs):
+    for n, held in parse_inputs(inputs, game().g.hz):
         game().step(n, held)
     return game().state()
 

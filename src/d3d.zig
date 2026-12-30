@@ -22,6 +22,9 @@ pub fn mem32(va: u32) u32 {
 pub fn memf(va: u32) f32 {
     return @bitCast(mem32(va));
 }
+pub fn setf(va: u32, v: f32) void {
+    std.mem.writeInt(u32, ptr(va)[0..4], @bitCast(v), .little);
+}
 /// Stack argument n of a stdcall entry point (before its body runs).
 pub fn arg(n: u32) u32 {
     return mem32(g_esp + 4 + 4 * n);
