@@ -21,11 +21,12 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
   (kernel, APU audio, USB pads, NV2A helpers). Reuse it; don't rewrite or reformat it.
 - `seeds/manual.h`: which guest functions the host replaces or wraps; the lifter reads it (`--exclude-manual`).
 - `settings.ini`: the template the launcher installs, one comment block per setting.
+- `recomplauncher.json`, `.recomp.json`: how RecompLauncher and Quiver set the game up, and the recomp.board entry (`launcher/recomp-launchers.md`).
 - `src/`: the game's host. `setup/`: the launcher. `docs/`: these notes and the screenshots.
 - `tests/e2e/`: Python scripts that play the game through the harness (local only: they need the disc's files);
   `perf.py` there measures and maps what frames cost (`docs/notes/toolchain/performance-tests.md`).
   `run.py` builds and runs the scenarios on Windows and in WSL; `mcp_server.py` lets an agent play (`.mcp.json`).
-- `.github/`: CI and the nightly pre-release (`ci.yml`), the PR check (`pr.yml`), the release (`release.yml`), `check-baseline.sh`.
+- `.github/`: CI and the nightly pre-release (`ci.yml`), the PR check (`pr.yml`), the release (`release.yml`), `check-baseline.sh`, the packages (`pack.sh`: zip, tarball, AppImage).
 - `.claude/skills/`: `clean-up`, `game-testing`, `notes`, `pr`, `readme`, `ux-review`, `vm-testing`. `.claude/agents/`: `game-tester`
   (plays), `otogi-explore` (answers how things work now).
 

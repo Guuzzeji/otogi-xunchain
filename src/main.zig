@@ -257,9 +257,11 @@ pub fn main(init: std.process.Init) !void {
 
     xbox_kernel_init();
     // D:\ -> game\; saves (U:, T:, Z:) under %LOCALAPPDATA%\Otogi, on Linux
-    // $XDG_DATA_HOME/Otogi (~/.local/share/Otogi).
+    // $XDG_DATA_HOME/Otogi (~/.local/share/Otogi). A recomp launcher gives its own folder.
     var save_buf: [512]u8 = undefined;
-    const save_dir = (if (host.windows)
+    const save_dir = (if (std.c.getenv("RECOMPLAUNCHER_DATA")) |d|
+        std.fmt.bufPrintSentinel(&save_buf, if (host.windows) "{s}\\saves" else "{s}/saves", .{std.mem.span(d)}, 0)
+    else if (host.windows)
         std.fmt.bufPrintSentinel(&save_buf, "{s}\\Otogi", .{std.mem.span(std.c.getenv("LOCALAPPDATA") orelse ".")}, 0)
     else if (std.c.getenv("XDG_DATA_HOME")) |x|
         std.fmt.bufPrintSentinel(&save_buf, "{s}/Otogi", .{std.mem.span(x)}, 0)

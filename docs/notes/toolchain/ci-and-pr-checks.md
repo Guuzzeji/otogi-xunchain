@@ -25,7 +25,7 @@ Stages: none · Updated: 2026-12-30
     (https://github.com/Guuzzeji/otogi-xunchain/releases/tag/nightly), with the Unreleased changelog as notes. A newer
     push to main cancels the older run, so only the newest build publishes. If the publish fails halfway, re-run the job.
     - Downloads are `otogi-xunchain-v<last release>-nightly-<commit>.exe` and `...-linux-x86_64.tar.gz`, plus the bare
-      names (see `release-workflow.md`).
+      names (see `release-workflow.md`). Since `.github/pack.sh`, also a `.zip` and an AppImage. A PR's are in its run's "packages" artifact.
     - Normal releases are unaffected: `releases/latest` and the launcher (`r.prerelease` in `setup/main.zig`) skip
       pre-releases, and `release.yml` looks only at `v*` tags. One rolling tag because the launcher reads only the
       first page of the releases list.

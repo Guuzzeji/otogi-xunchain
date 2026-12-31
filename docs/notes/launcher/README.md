@@ -17,6 +17,7 @@ Notes on otogi-xunchain.exe (the launcher, formerly setup): build pipeline, disc
 - [steamos-game-mode.md](steamos-game-mode.md): Game Mode console layout and the Steam keyboard.
 - [settings-page.md](settings-page.md): settings.ini editing and the fullscreen resolution list.
 - [saves-page.md](saves-page.md): UDATA save folders and SaveMeta.xbx.
+- [recomp-launchers.md](recomp-launchers.md): RecompLauncher, Quiver and recomp.board: recomplauncher.json, `--prepare`, `--play`, the AppImage.
 - [self-update-and-versions.md](self-update-and-versions.md): self-update, --rebuild and the version list.
 - [help-and-logs.md](help-and-logs.md): log viewer, bug reports, discussions.
 - [testing-by-script.md](testing-by-script.md): capturing and clicking the launcher by script, and pressing pad buttons by script.

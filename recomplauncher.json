@@ -1,0 +1,129 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Otogi XUnchain",
+  "repo": "Guuzzeji/otogi-xunchain",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your USA disc image (.iso), or its folder",
+      "help": "The folder is the one with default.xbe. Only the USA version works.",
+      "formats": [{ "type": "file", "extensions": ["iso"] }, { "type": "folder" }],
+      "check": { "file": "default.xbe", "xdvdfs": "default.xbe" }
+    }
+  ],
+  "prepare": {
+    "program": ["otogi-xunchain.exe", "otogi-xunchain-linux-x86_64.AppImage", "otogi-xunchain-linux-x86_64"],
+    "args": ["--prepare", "--game={input:game}", "--out", "{data}/Otogi"],
+    "label": "Build the game from your disc (about 10 minutes)",
+    "done": ["{data}/Otogi/build/.stamps/prepared"],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": ["otogi-xunchain.exe", "otogi-xunchain-linux-x86_64.AppImage", "otogi-xunchain-linux-x86_64"],
+    "args": ["--play", "{data}/Otogi"],
+    "opens": "game"
+  },
+  "saves": ["{data}/saves/UDATA"],
+  "folders": {
+    "game": [{ "path": "{data}/Otogi" }],
+    "saves": [{ "path": "{data}/saves/UDATA" }],
+    "logs": [{ "path": "{data}/Otogi" }]
+  },
+  "system": {
+    "minimum": { "os": "Windows 10 (64-bit), or 64-bit Linux with SDL 3.2 or newer", "storage": "5 GB" },
+    "recommended": { "ram": "16 GB" }
+  },
+  "config": [{ "id": "main", "format": "ini", "file": [{ "path": "{data}/Otogi/settings.ini" }] }],
+  "settings": [
+    {
+      "id": "window", "label": "Window", "group": "Display",
+      "choices": [
+        { "label": "Window", "set": { "window": "0" } },
+        { "label": "Borderless", "set": { "window": "1" } },
+        { "label": "Fullscreen", "set": { "window": "2" } }
+      ],
+      "defaults": { "window": "1" }
+    },
+    {
+      "id": "widescreen", "label": "Screen shape", "group": "Display",
+      "choices": [
+        { "label": "16:9", "set": { "widescreen": "1" } },
+        { "label": "4:3 (original)", "set": { "widescreen": "0" } }
+      ],
+      "defaults": { "widescreen": "1" }
+    },
+    {
+      "id": "framerate", "label": "Frame rate", "group": "Display",
+      "help": "The game itself runs at 30; the frames in between are blended.",
+      "choices": [
+        { "label": "Your monitor's", "set": { "framerate": "0" } },
+        { "label": "30 (original)", "set": { "framerate": "30" } }
+      ],
+      "defaults": { "framerate": "0" }
+    },
+    {
+      "id": "vsync", "label": "VSync", "group": "Display",
+      "choices": [{ "label": "On", "set": { "vsync": "1" } }, { "label": "Off", "set": { "vsync": "0" } }],
+      "defaults": { "vsync": "1" }
+    },
+    {
+      "id": "scale", "label": "Internal resolution", "group": "Graphics",
+      "choices": [
+        { "label": "1x (original)", "set": { "scale": "1" } },
+        { "label": "2x", "set": { "scale": "2" } },
+        { "label": "3x", "set": { "scale": "3" } },
+        { "label": "4x", "set": { "scale": "4" } }
+      ],
+      "defaults": { "scale": "2" }
+    },
+    {
+      "id": "texture_filter", "label": "Texture filter", "group": "Graphics",
+      "help": "Sharper ground and walls at a distance.",
+      "choices": [
+        { "label": "Original", "set": { "texture_filter": "0" } },
+        { "label": "Trilinear", "set": { "texture_filter": "1" } },
+        { "label": "Anisotropic 4x", "set": { "texture_filter": "4" } },
+        { "label": "Anisotropic 8x", "set": { "texture_filter": "8" } },
+        { "label": "Anisotropic 16x", "set": { "texture_filter": "16" } }
+      ],
+      "defaults": { "texture_filter": "0" }
+    },
+    {
+      "id": "fov", "label": "Field of view", "group": "Graphics",
+      "help": "Times the game's own.",
+      "slider": { "key": "fov", "min": 1, "max": 1.4, "step": 0.05, "format": "%g" },
+      "defaults": { "fov": "1" }
+    },
+    {
+      "id": "cam_invert", "label": "Right stick", "group": "Camera",
+      "choices": [
+        { "label": "Modern", "set": { "cam_invert": "1" } },
+        { "label": "Original", "set": { "cam_invert": "0" } }
+      ],
+      "defaults": { "cam_invert": "1" }
+    },
+    {
+      "id": "cam_invert_y", "label": "Flip up and down", "group": "Camera",
+      "choices": [
+        { "label": "Off", "set": { "cam_invert_y": "0" } },
+        { "label": "On", "set": { "cam_invert_y": "1" } }
+      ],
+      "defaults": { "cam_invert_y": "0" }
+    },
+    {
+      "id": "cam_speed", "label": "Camera speed", "group": "Camera",
+      "help": "Times the game's own.",
+      "slider": { "key": "cam_speed", "min": 1, "max": 3, "step": 0.25, "format": "%g" },
+      "defaults": { "cam_speed": "1" }
+    },
+    {
+      "id": "mouse_camera", "label": "Mouse camera", "group": "Camera",
+      "choices": [
+        { "label": "On", "set": { "mouse_camera": "1" } },
+        { "label": "Off", "set": { "mouse_camera": "0" } }
+      ],
+      "defaults": { "mouse_camera": "1" }
+    }
+  ]
+}

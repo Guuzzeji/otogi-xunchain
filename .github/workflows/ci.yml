@@ -99,21 +99,16 @@ jobs:
         run: |
           zig build setup test -Dui-lib=zig-out/lib/liblauncher_ui.a
           mv zig-out/bin/otogi-xunchain zig-out/bin/otogi-xunchain-linux-x86_64
-      # Players download the .tar.gz: a tarball keeps the exec bit, which a browser download and the artifact zip drop.
-      # The bare file stays for the launcher's self-update (asset_name in setup/main.zig), which sets the bit itself.
-      - name: Pack the launcher
-        run: tar -czf zig-out/bin/otogi-xunchain-linux-x86_64.tar.gz --owner=0 --group=0 -C zig-out/bin otogi-xunchain-linux-x86_64
       - uses: actions/upload-artifact@v4
         with:
           name: otogi-xunchain-linux-x86_64
-          path: |
-            zig-out/bin/otogi-xunchain-linux-x86_64
-            zig-out/bin/otogi-xunchain-linux-x86_64.tar.gz
+          path: zig-out/bin/otogi-xunchain-linux-x86_64
 
   # Built for the baseline x86-64 CPU (build.zig), not the runner's: AVX-512 from a runner killed 0.13.0 on
   # the Steam Deck. Checks every instruction of both launchers (.github/check-baseline.sh), not just ymm/zmm.
+  # Then packs what players download (.github/pack.sh), kept as the run's "packages" artifact to test a PR with.
   baseline:
-    name: Both launchers run on any x86-64 CPU
+    name: Both launchers run on any x86-64 CPU, and pack
     needs: [windows, linux]
     runs-on: ubuntu-latest
     steps:
@@ -123,6 +118,15 @@ jobs:
           path: ../out
       - name: No instruction beyond baseline x86-64
         run: bash .github/check-baseline.sh ../out/otogi-xunchain-windows/otogi-xunchain.exe ../out/otogi-xunchain-linux-x86_64/otogi-xunchain-linux-x86_64
+      - name: Pack the .zip, .tar.gz and AppImage
+        run: |
+          sudo apt-get install -y --no-install-recommends squashfs-tools
+          version=$(tr -d '\r' < build.zig.zon | sed -n 's/^ *\.version = "\(.*\)",/\1/p')
+          bash .github/pack.sh ../out/otogi-xunchain-windows/otogi-xunchain.exe ../out/otogi-xunchain-linux-x86_64/otogi-xunchain-linux-x86_64 "otogi-xunchain-v$version-nightly-${GITHUB_SHA::7}" packages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: packages
 
   # One rolling pre-release, replaced by every merge, for testers:
   # https://github.com/Guuzzeji/otogi-xunchain/releases/tag/nightly
@@ -153,7 +157,6 @@ jobs:
           win=$out/otogi-xunchain-windows/otogi-xunchain.exe
           linux=$out/otogi-xunchain-linux-x86_64/otogi-xunchain-linux-x86_64
           cp "$win" "$out/$name.exe"
-          cp "$linux.tar.gz" "$out/$name-linux-x86_64.tar.gz"
           {
             echo "Test build of the newest merged changes ($GITHUB_SHA). It may be broken; the normal release is [here](https://github.com/$GITHUB_REPOSITORY/releases/latest)."
             echo
@@ -165,7 +168,7 @@ jobs:
             awk '/^## \[Unreleased\]/{f=1;next} /^## \[/{f=0} f' CHANGELOG.md
           } > ../notes.md
           if gh release view nightly >/dev/null 2>&1; then gh release delete nightly --cleanup-tag --yes; fi
-          gh release create nightly "$out/$name.exe" "$out/$name-linux-x86_64.tar.gz" \
+          gh release create nightly "$out/$name.exe" "$out/packages/$name"-* \
             "$win#Self-update file (Windows): otogi-xunchain.exe" "$linux#Self-update file (Linux): otogi-xunchain-linux-x86_64" \
             setup/assets/OFL-ShipporiMinchoB1.txt setup/assets/THIRD-PARTY-NOTICES.txt \
             --prerelease --target "$GITHUB_SHA" --title "Nightly $(date -u +%F) (${GITHUB_SHA::7})" --notes-file ../notes.md

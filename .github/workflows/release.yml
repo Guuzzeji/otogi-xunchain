@@ -1,5 +1,5 @@
-# Releases the launcher on GitHub, for Windows (otogi-xunchain.exe) and Linux
-# (.tar.gz), named with the version, plus the bare names for self-update, with the changelog section as notes.
+# Releases the launcher on GitHub, for Windows (.exe, .zip) and Linux
+# (.tar.gz, AppImage; .github/pack.sh), named with the version, plus the bare names for self-update, with the changelog section as notes.
 # By hand only: Actions > Release > Run workflow. Merging a PR releases nothing; its changes
 # wait under "Unreleased" in the changelog until the next run, which turns that section into
 # the new version, commits and tags it, then releases.
@@ -166,16 +166,10 @@ jobs:
           mv zig-out/bin/otogi-xunchain zig-out/bin/otogi-xunchain-linux-x86_64
       - name: Test
         run: zig build test
-      # Players download the .tar.gz: a tarball keeps the exec bit, which a browser download and the artifact zip drop.
-      # The bare file stays for the launcher's self-update (asset_name in setup/main.zig), which sets the bit itself.
-      - name: Pack the launcher
-        run: tar -czf zig-out/bin/otogi-xunchain-linux-x86_64.tar.gz --owner=0 --group=0 -C zig-out/bin otogi-xunchain-linux-x86_64
       - uses: actions/upload-artifact@v4
         with:
           name: otogi-xunchain-linux-x86_64
-          path: |
-            zig-out/bin/otogi-xunchain-linux-x86_64
-            zig-out/bin/otogi-xunchain-linux-x86_64.tar.gz
+          path: zig-out/bin/otogi-xunchain-linux-x86_64
 
   # ponytail: a PR merged during the builds makes this push fail (not fast-forward).
   # Re-run the workflow: nothing was pushed, so it bumps again from the new main. Rebase here if that gets common.
@@ -195,6 +189,11 @@ jobs:
       # the Steam Deck. Every instruction of both launchers is checked before anything is pushed.
       - name: Both launchers run on any x86-64 CPU
         run: bash .github/check-baseline.sh ../out/otogi-xunchain-windows/otogi-xunchain.exe ../out/otogi-xunchain-linux-x86_64/otogi-xunchain-linux-x86_64
+      # Before anything is pushed: a package that does not come out right stops the release.
+      - name: Pack the .zip, .tar.gz and AppImage
+        run: |
+          sudo apt-get install -y --no-install-recommends squashfs-tools
+          bash .github/pack.sh ../out/otogi-xunchain-windows/otogi-xunchain.exe ../out/otogi-xunchain-linux-x86_64/otogi-xunchain-linux-x86_64 "otogi-xunchain-v${{ needs.version.outputs.version }}" ../out/packages
       - name: Push and publish
         shell: bash
         env:
@@ -210,8 +209,7 @@ jobs:
           win=$out/otogi-xunchain-windows/otogi-xunchain.exe
           linux=$out/otogi-xunchain-linux-x86_64/otogi-xunchain-linux-x86_64
           cp "$win" "$out/$name.exe"
-          cp "$linux.tar.gz" "$out/$name-linux-x86_64.tar.gz"
-          gh release create "$v" "$out/$name.exe" "$out/$name-linux-x86_64.tar.gz" \
+          gh release create "$v" "$out/$name.exe" "$out/packages/$name"-* \
             "$win#Self-update file (Windows): otogi-xunchain.exe" "$linux#Self-update file (Linux): otogi-xunchain-linux-x86_64" \
             setup/assets/OFL-ShipporiMinchoB1.txt setup/assets/THIRD-PARTY-NOTICES.txt \
             --title "Otogi XUnchain $v" --notes-file "$out/release/notes.md"

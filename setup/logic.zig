@@ -1068,3 +1068,54 @@ fn current2(es: []const Entry, key: []const u8) []const u8 {
     for (es) |e| if (std.mem.eql(u8, e.key, key)) return e.value;
     return "";
 }
+
+/// What a recomp launcher's arguments ask for (recomplauncher.json); null = open the window.
+/// The disc is one argument: launchers leave it out whole when the player's copy is gone.
+pub const Cli = union(enum) { play: []const u8, prepare: struct { game: []const u8, out: []const u8, supervised: bool }, usage };
+/// --prepare in its second process (supervise, setup/main.zig).
+pub const prepare_supervised = "--prepare-supervised";
+pub fn cli(args: []const [:0]const u8) ?Cli {
+    if (args.len < 2) return null;
+    if (std.mem.eql(u8, args[1], "--play")) return if (args.len == 3) .{ .play = args[2] } else .usage;
+    const supervised = std.mem.eql(u8, args[1], prepare_supervised);
+    if (!supervised and !std.mem.eql(u8, args[1], "--prepare")) return null;
+    var game: []const u8 = "";
+    var out: []const u8 = "";
+    var i: usize = 2;
+    while (i < args.len) : (i += 1) {
+        if (std.mem.startsWith(u8, args[i], "--game=")) {
+            game = args[i][7..];
+        } else if (std.mem.eql(u8, args[i], "--out") and i + 1 < args.len) {
+            i += 1;
+            out = args[i];
+        } else return .usage;
+    }
+    return if (out.len == 0) .usage else .{ .prepare = .{ .game = game, .out = out, .supervised = supervised } };
+}
+
+test "a recomp launcher's arguments" {
+    try std.testing.expectEqual(null, cli(&.{"x"}));
+    try std.testing.expectEqual(null, cli(&.{ "x", "a.iso", "out" }));
+    try std.testing.expectEqual(null, cli(&.{ "x", "--rebuild", "out" }));
+    try std.testing.expectEqualStrings("d/Otogi", cli(&.{ "x", "--play", "d/Otogi" }).?.play);
+    const p = cli(&.{ "x", "--prepare", "--game=C:/My Discs/o.iso", "--out", "d" }).?.prepare;
+    try std.testing.expectEqualStrings("C:/My Discs/o.iso", p.game);
+    try std.testing.expectEqualStrings("d", p.out);
+    try std.testing.expectEqualStrings("", cli(&.{ "x", "--prepare", "--out", "d" }).?.prepare.game);
+    try std.testing.expect(!p.supervised and cli(&.{ "x", prepare_supervised, "--out", "d" }).?.prepare.supervised);
+    for ([_][]const [:0]const u8{ &.{ "x", "--play" }, &.{ "x", "--prepare" }, &.{ "x", "--prepare", "--out" }, &.{ "x", "--prepare", "--gmae=a", "--out", "d" } }) |a|
+        try std.testing.expect(cli(a).? == .usage);
+}
+
+/// `path` is `dir` or inside it.
+pub fn under(path: []const u8, dir: []const u8) bool {
+    const d = std.mem.trimEnd(u8, dir, "/");
+    return d.len != 0 and std.mem.startsWith(u8, path, d) and (path.len == d.len or path[d.len] == '/');
+}
+
+test "under" {
+    try std.testing.expect(under("/tmp/.mount_a/usr/bin", "/tmp/.mount_a"));
+    try std.testing.expect(under("/tmp/.mount_a", "/tmp/.mount_a/"));
+    try std.testing.expect(!under("/tmp/.mount_ab/usr", "/tmp/.mount_a"));
+    try std.testing.expect(!under("/home/x", ""));
+}

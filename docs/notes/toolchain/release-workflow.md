@@ -39,7 +39,7 @@ fi
   overrides auto; "none" releases the current version as it is. Runs are serialized (`concurrency: release`); if a
   merge lands during a build the push fails, and re-running the job bumps again.
   It used to run on every merged PR, which released #19 to #25 as six versions in one night.
-- Asset names: `otogi-xunchain-vX.Y.Z.exe` and `otogi-xunchain-vX.Y.Z-linux-x86_64.tar.gz` are what people download
+- Asset names: `otogi-xunchain-vX.Y.Z.exe`, `...-windows-x64.zip`, `otogi-xunchain-vX.Y.Z-linux-x86_64.tar.gz` and `....AppImage` (`.github/pack.sh`) are what people download
   (since 2026-12-29). `otogi-xunchain.exe` and `otogi-xunchain-linux-x86_64` must stay beside them, labelled as
   self-update files: launchers match those names exactly (`asset_name`, `setup/main.zig`). The program inside the
   tarball keeps its bare name, and the install folder's copy is always the bare name (`installSelf`).
