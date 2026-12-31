@@ -22,12 +22,15 @@ edits settings, lists saves and updates itself from GitHub releases.
 
 ## Working rules
 - Start new work (a feature, a port, a big refactor) only on the user's go-ahead, one piece at a time. Ask before installing tools.
+- Before work that spans several files, ask the `otogi-explore` agent how that part works now, instead of reading the docs yourself.
 - After a fix, finding or code change: run the `notes` skill. After a player-facing change (settings, controls,
   install, features): run the `readme` skill.
 
 ## Commits, PRs, releases
 - Commit subjects: short, imperative, plain English, like the history
   ("Fix black worlds in glow stages; keep recorded mesh indices").
+- Open, update and merge PRs with the `pr` skill: it adds a video or screenshots of the change. Merge only when the user
+  says so. GitHub deletes the remote branch on merge; leave the local one.
 - Every PR uses `.github/pull_request_template.md`: summary in player-facing words, what was tested,
   and **exactly one** box ticked under Release (major / minor / patch / none). The PR check fails otherwise.
 - Unless the box is none, add an entry under `## [Unreleased]` in `CHANGELOG.md` (Added / Changed / Fixed),

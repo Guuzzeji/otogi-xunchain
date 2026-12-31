@@ -1,6 +1,6 @@
 """A game an agent (mcp_server.py) or a saved scenario plays: every step is kept, so it can
 be played again to any tick, and saved as a test. Standard library only."""
-import operator, os, re, struct, zlib
+import operator, os, re, shutil, struct, subprocess, zlib
 from pathlib import Path
 import menus, world
 from otogi import ACTION, LEVELS, ROOT, STATE, STICK, DIGITAL, ANALOG, WINDOWS, Game, enter_level, in_scene, position, strip, take_control
@@ -10,6 +10,7 @@ RAM = 64 << 20
 KINDS = dict(u8="B", u16="H", u32="I", i32="i", f32="f")
 OPS = {"==": operator.eq, "!=": operator.ne, "<=": operator.le, ">=": operator.ge, "<": operator.lt, ">": operator.gt}
 MAX_TICKS = 9000  # five minutes of play
+CLIP_SECONDS, CLIP_MB = 30, 10  # GitHub takes no bigger video on a free account
 
 
 def settings_env(settings):
@@ -102,6 +103,46 @@ class Session:
         shots = self.g.record(ticks, held, per_tick, every)
         self._played(t0, held)
         return strip(shots, path, cols, shrink, label)
+
+    def clip(self, path, inputs, per_tick=1):
+        """Play `inputs` (as parse_inputs gives them) into an MP4 at the game's speed, no sound. per_tick=2 shows our
+        blended pictures too. -> (the video, a sheet of 8 stills taken from it)"""
+        if not self.how["pictures"]:
+            raise ValueError("this session draws nothing: start with pictures=True")
+        if not (ffmpeg := shutil.which("ffmpeg")):
+            raise ValueError("ffmpeg is not on PATH: use screenshot or record")
+        seconds = sum(n for n, _ in inputs) / self.g.hz
+        if not 0.5 <= seconds <= CLIP_SECONDS:
+            raise ValueError(f"that is {seconds:.1f} s; a clip is 0.5 to {CLIP_SECONDS}")
+        path, sheet = Path(path), Path(path).with_suffix(".png")
+        rate = int(min(8e6, CLIP_MB * 6e6 / seconds))  # bits a second: three quarters of what fits
+        out = None
+        try:
+            for n, held in inputs:
+                while n:
+                    some, t0 = min(n, 30), self.g.ticks  # pictures are 1 MB and more each on disk: a second at a time
+                    shots = self.g.record(some, held, per_tick)
+                    self._played(t0, held)
+                    n -= some
+                    for f in shots:
+                        d = f.read_bytes()
+                        if not out:
+                            w, h = struct.unpack_from("<ii", d, 18)
+                            out = subprocess.Popen([ffmpeg, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}", "-r", str(self.g.hz * per_tick), "-i", "-",
+                                                    "-vf", "vflip,crop=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-maxrate", str(rate), "-bufsize", str(rate),
+                                                    "-movflags", "+faststart", str(path)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                        out.stdin.write(d[54:54 + w * h * 4])
+            _, err = out.communicate()
+        except OSError:  # ffmpeg ended early
+            _, err = out.communicate() if out else (None, b"no pictures")
+        finally:
+            if out and out.poll() is None:
+                out.kill()
+        if not out or out.returncode:
+            raise ValueError(f"ffmpeg: {err.decode(errors='replace')[-500:]}")
+        subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(path), "-vf", f"fps={8 / seconds},scale=480:-2,tile=4x2", "-frames:v", "1", str(sheet)],
+                       check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        return path, sheet
 
     def write(self, at, kind, value):
         check_range(at, kind, 1)

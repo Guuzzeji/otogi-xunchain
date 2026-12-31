@@ -17,6 +17,9 @@ Stages: none · Updated: 2026-12-30
     `zig build test`, setup exe as an artifact. The game itself is not built (it needs the lifted C from a disc).
   - `pr.yml` on pull requests (and body edits): exactly one box ticked under "Release" in the PR body
     (`.github/pull_request_template.md`: major, minor, patch, none), and unless none, an entry under Unreleased.
+  - Merged branches: the repo setting "Automatically delete head branches" is on since 2026-12-30, so the remote branch goes
+    with the merge, also on the website. `gh pr merge --delete-branch` would delete the local one too.
+  - Demos: the `pr` skill attaches video and screenshots with `gh pr create --attach` (seen in gh 2.100); none are in git.
   - Nightly: the `nightly` job of `ci.yml`, on pushes to main only, after both launchers built, passed the tests and
     the baseline check. It deletes and recreates one pre-release, tag `nightly`
     (https://github.com/Guuzzeji/otogi-xunchain/releases/tag/nightly), with the Unreleased changelog as notes. A newer
