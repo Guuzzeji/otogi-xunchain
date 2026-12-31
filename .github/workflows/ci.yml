@@ -4,10 +4,27 @@
 # A push to main (a merged PR) then publishes those launchers as the "nightly" pre-release.
 name: CI
 
+# Changes only to files no build or test reads are skipped; anything else, new folders too, builds.
 on:
   push:
     branches: [main]
+    paths-ignore: &unbuilt
+      - 'docs/**'
+      - 'tests/**'
+      - '.claude/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/DISCUSSION_TEMPLATE/**'
+      - '.github/pull_request_template.md'
+      - '.mcp.json'
+      - 'CLAUDE.md'
+      - 'README.md'
   pull_request:
+    paths-ignore: *unbuilt
+
+# A new push stops the run it replaces: on a PR, and on main, where only the newest build becomes the nightly.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   windows:
@@ -20,6 +37,19 @@ jobs:
         uses: mlugg/setup-zig@v2
         with:
           version: 0.17.0
+          use-cache: false # 500 MB a run, and nearly all of it misses (docs/notes/toolchain/ci-and-pr-checks.md)
+      # The launcher's C++ (RmlUi, FreeType, setup/*.cpp), built again only when it changes.
+      - name: Keep the launcher's C++ library and the packages
+        id: ui
+        uses: actions/cache@v4
+        with:
+          path: |
+            zig-out/lib
+            zig-pkg
+          key: launcher-ui-${{ runner.os }}-${{ hashFiles('build.zig', 'build.zig.zon', 'setup/*.cpp', 'setup/*.h', '.github/workflows/ci.yml') }}
+      - name: Build the launcher's C++ library
+        if: steps.ui.outputs.cache-hit != 'true'
+        run: zig build setup-ui
 
       - name: Changelog has a section for the version in build.zig.zon
         shell: bash
@@ -27,10 +57,9 @@ jobs:
           version=$(sed -n 's/^ *\.version = "\(.*\)",/\1/p' build.zig.zon)
           grep -q "^## \[$version\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section for $version"; exit 1; }
 
-      - name: Build the Windows launcher
-        run: zig build setup
-      - name: Test
-        run: zig build test
+      - name: Build the Windows launcher and test
+        shell: bash # PowerShell splits -Dui-lib=....lib at the dot
+        run: zig build setup test -Dui-lib=zig-out/lib/launcher_ui.lib
 
       - uses: actions/upload-artifact@v4
         with:
@@ -53,12 +82,23 @@ jobs:
         uses: mlugg/setup-zig@v2
         with:
           version: 0.17.0
-      - name: Build the Linux launcher
+          use-cache: false # 500 MB a run, and nearly all of it misses (docs/notes/toolchain/ci-and-pr-checks.md)
+      # The launcher's C++ (RmlUi, FreeType, setup/*.cpp), built again only when it changes.
+      - name: Keep the launcher's C++ library and the packages
+        id: ui
+        uses: actions/cache@v4
+        with:
+          path: |
+            zig-out/lib
+            zig-pkg
+          key: launcher-ui-${{ runner.os }}-${{ hashFiles('build.zig', 'build.zig.zon', 'setup/*.cpp', 'setup/*.h', '.github/workflows/ci.yml') }}
+      - name: Build the launcher's C++ library
+        if: steps.ui.outputs.cache-hit != 'true'
+        run: zig build setup-ui
+      - name: Build the Linux launcher and test
         run: |
-          zig build setup
+          zig build setup test -Dui-lib=zig-out/lib/liblauncher_ui.a
           mv zig-out/bin/otogi-xunchain zig-out/bin/otogi-xunchain-linux-x86_64
-      - name: Test
-        run: zig build test
       # Players download the .tar.gz: a tarball keeps the exec bit, which a browser download and the artifact zip drop.
       # The bare file stays for the launcher's self-update (asset_name in setup/main.zig), which sets the bit itself.
       - name: Pack the launcher
@@ -105,9 +145,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Two merges close together: only the newest publishes, whichever build ends first.
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          [ "$head" = "$GITHUB_SHA" ] || { echo "main has moved on to $head; its own run publishes"; exit 0; }
           version=$(tr -d '\r' < build.zig.zon | sed -n 's/^ *\.version = "\(.*\)",/\1/p')
           out=../out
           # People download the files with the version in the name. The bare names stay too: launchers already out
