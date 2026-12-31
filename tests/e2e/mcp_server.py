@@ -132,6 +132,15 @@ def record(ticks: Ticks, held: str = "",
 
 
 @tool
+def clip(inputs: Annotated[str, Field(description="As for step, e.g. '30 lup, 4 b, 60'; 0.5 to 30 s in all")],
+         per_tick: Annotated[int, Field(ge=1, le=2, description="2 shows the pictures our renderer blends in between too: for changes to interpolation")] = 1) -> list:
+    """Play into an MP4 at the game's speed, no sound, under 10 MB: a demo for a pull request. Returns the video's path and
+    stills from it, to check that it shows what it should. Needs ffmpeg. start with settings={'scale': 2} for a sharper one."""
+    video, sheet = game().clip(picture("clip").with_suffix(".mp4"), parse_inputs(inputs, game().g.hz), per_tick)
+    return [str(video), Image(sheet)]
+
+
+@tool
 def metrics() -> dict:
     """What the last frame cost on this PC: game and render milliseconds, draws, texture uploads."""
     if not game().how["pictures"]:

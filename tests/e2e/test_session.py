@@ -1,5 +1,5 @@
 """What the MCP server gives an agent: sessions that replay, scenarios that save, the tools."""
-import asyncio, json, runpy, sys
+import asyncio, json, runpy, shutil, subprocess, sys
 import pytest
 from otogi import HP, ROOT
 from session import Session, failed, parse_condition, parse_inputs, save, settings_env
@@ -54,6 +54,23 @@ def test_replays_and_saves(tmp_path):
         s.close()
 
 
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="no ffmpeg")
+def test_clip(tmp_path):
+    s = Session("session_clip", LEVEL)
+    try:
+        t0 = s.g.ticks
+        video, sheet = s.clip(tmp_path / "a.mp4", parse_inputs("35 lup, 10"))
+        assert s.g.ticks == t0 + 45 and s.steps == [(35, "lup"), (10, "")]
+        with pytest.raises(ValueError, match="a clip is"):
+            s.clip(tmp_path / "b.mp4", [(2000, "")])
+    finally:
+        s.close()
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(video), "-vf", "scale=32:24", "-pix_fmt", "gray", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    frames = [raw[i:i + 768] for i in range(0, len(raw), 768)]
+    assert len(frames) == 45 and all(max(f) - min(f) > 30 for f in frames) and frames[0] != frames[-1]
+    assert sheet.stat().st_size > 10_000 and video.stat().st_size < 10e6
+
+
 def test_menus_by_name(tmp_path):
     s = Session("session_menus")
     try:
@@ -101,6 +118,9 @@ def test_mcp_server():
             assert after["tick"] == first["tick"] + 34 and after["action"] != 0
             picture = (await call("record", ticks=4, per_tick=2)).content
             assert [p.type for p in picture] == ["text", "image"] and picture[1].mime_type == "image/png"
+            if shutil.which("ffmpeg"):
+                video = (await call("clip", inputs="10 lup, 10", per_tick=2)).content
+                assert video[0].text.endswith(".mp4") and video[1].type == "image"
             assert "tick" in (await call("screenshot")).content[0].text
             assert json.loads((await call("metrics")).content[0].text)["draws"] > 0
             await call("record", error=True, ticks=100)

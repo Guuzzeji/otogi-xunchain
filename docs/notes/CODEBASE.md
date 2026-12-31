@@ -27,7 +27,8 @@ setup/ (launcher) ──zig build setup──> otogi-xunchain.exe: runs the lift
   `perf.py` there measures and maps what frames cost (`docs/notes/toolchain/performance-tests.md`).
   `run.py` builds and runs the scenarios on Windows and in WSL; `mcp_server.py` lets an agent play (`.mcp.json`).
 - `.github/`: CI and the nightly pre-release (`ci.yml`), the PR check (`pr.yml`), the release (`release.yml`), `check-baseline.sh`, the packages (`pack.sh`: zip, tarball, AppImage).
-- `.claude/skills/`: `clean-up`, `game-testing`, `notes`, `readme`, `ux-review`, `vm-testing`. `.claude/agents/`: `game-tester`.
+- `.claude/skills/`: `clean-up`, `game-testing`, `notes`, `pr`, `readme`, `ux-review`, `vm-testing`. `.claude/agents/`: `game-tester`
+  (plays), `otogi-explore` (answers how things work now).
 
 ## The game (`src/`)
 - `main.zig`: boot. Reads `settings.ini` into `RECOMP_*` env vars (`loadSettings`), maps the XBE, starts the
